@@ -78,7 +78,7 @@ npm.cmd run check
 
 1. 在原有 001、002 和 003 迁移之上执行 [004_plugin.sql](supabase/migrations/004_plugin.sql)。该迁移只新增插件授权对象，不会给任何 ChatGPT 账号预先授权。请保留私有模式和表访问限制。
 2. 在 Supabase **单独创建** `qz-plugin`。以 [plugin.ts](domain/plugin.ts) 为 `index.ts`，同级包含 `plugin.mjs`、`plugin-tools.mjs`、`workspace.mjs`、`logic.mjs` 和 `categories.mjs`。该函数只对公开的注册和工具发现开放匿名访问。它自行核验 OAuth 令牌，因此仅对该入口设置 `verify_jwt = false`，网页的 `qz-ledger` 仍需验证 JWT。
-3. 给插件函数和 Cloudflare 站点配置同一个 `QZ_PLUGIN_ORIGIN`，例如 `https://ledger.example.com`，只写 HTTPS 主站地址，不带尾斜杠或路径。函数入口也可用实际主站地址替换 `https://example.invalid` 的占位值。Cloudflare Pages 可在构建时或运行时配置该变量，使用 Workers 时在环境变量中配置。重新构建并发布站点，保留 `/api/*`、`/oauth/*`、`/mcp` 和 `/.well-known/*` 的函数路由。
+3. 给插件函数和 Cloudflare 站点配置同一个 `QZ_PLUGIN_ORIGIN`，例如 `https://ledger.example.com`，只写 HTTPS 主站地址，不带尾斜杠或路径。函数入口也可用实际主站地址替换 `https://example.invalid` 的占位值。Cloudflare Pages 的运行时配置优先于构建时配置。切换自定义域名时，更新两端并重新发布。原 Pages 默认域名的普通连接管理入口会跳转到主站。授权请求和令牌只在原签发域名生效，已有用户需要在 ChatGPT 用新主站的 `/mcp` 地址重新连接。
 4. 检查 `/.well-known/oauth-protected-resource/mcp` 与 `/.well-known/oauth-authorization-server` 返回的主站地址。未授权时可列出工具，业务调用应返回 401 和 `WWW-Authenticate`。OAuth 使用授权码、PKCE S256、动态注册及 ChatGPT 回调白名单。服务按授权范围核对身份与版本，令牌可轮换和撤销。
 5. 本地 `npm run test:all` 包含隔离 PostgreSQL 的插件调用测试和手机、桌面模拟授权页测试。请在独立测试账号里验证真实客户端，不在正式账本上试写。
 
@@ -98,7 +98,7 @@ npm.cmd run check
 
 2. 将 `.wrangler/pages-release/` 内的 全部发布文件压缩到 ZIP 根目录。核对 `index.html`、`_headers` 等 静态文件以及 `_worker.js`、`_routes.json` 都在根目录。不要把外层目录一起压缩，也不要直接上传 `dist/`。
 3. 在 Cloudflare 的 Workers 和 Pages 中创建 Pages 项目，选择[直接上传](https://developers.cloudflare.com/pages/get-started/direct-upload/)，上传 ZIP 并发布。更新时进入同一项目，创建新的生产部署。仓库提交不会自动更新直接上传项目。
-4. `_routes.json` 让 `/api/*`、`/mcp`、`/oauth/*` 和 `/.well-known/*` 进入函数。默认认证限流为每个运行实例、每个 IP 每 60 秒最多 12 次，实例重启或切换后计数独立。Supabase Auth 另有限流。请留意 [Pages Functions 用量](https://developers.cloudflare.com/pages/functions/pricing/)。
+4. `_routes.json` 让 `/api/*`、`/mcp`、`/oauth/*`、`/.well-known/*`、`/plugin` 和 `/plugin.html` 进入函数。默认认证限流为每个运行实例、每个 IP 每 60 秒最多 12 次，实例重启或切换后计数独立。Supabase Auth 另有限流。请留意 [Pages Functions 用量](https://developers.cloudflare.com/pages/functions/pricing/)。
 
 #### Cloudflare Workers 命令行发布
 

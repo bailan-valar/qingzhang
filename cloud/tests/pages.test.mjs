@@ -47,7 +47,7 @@ test('Pages release allows only the approved assets, API routes and a self-conta
   const code=build({SUPABASE_SERVICE_ROLE_KEY:'do_not_include',SUPABASE_SECRET_KEY:'sb_secret_forbidden'});
   assert.deepEqual(readdirSync(out).sort(),[...assets,'_worker.js','_routes.json'].sort());
   for(const f of assets)assert.equal(readFileSync(join(out,f),'utf8'),'fixture '+f);
-  assert.deepEqual(JSON.parse(readFileSync(join(out,'_routes.json'),'utf8')),{version:1,include:['/api/*','/mcp','/oauth/*','/.well-known/*'],exclude:[]});
+  assert.deepEqual(JSON.parse(readFileSync(join(out,'_routes.json'),'utf8')),{version:1,include:['/api/*','/mcp','/oauth/*','/.well-known/*','/plugin','/plugin.html'],exclude:[]});
   assert.doesNotMatch(code,/\bimport\b|do_not_include|sb_secret_forbidden|process\.env/);
   const worker=await load(code);
   assert.equal((await auth(worker)).status,503);
@@ -57,6 +57,28 @@ test('Pages release allows only the approved assets, API routes and a self-conta
   build({},true);
   writeFileSync(join(dist,'unknown.txt'),'not allowed');
   build({},true);
+});
+test('Pages moves only plain plugin links to the runtime issuer and keeps OAuth scoped to it',async t=>{
+  const old='https://ledger.pages.dev',site='https://finance.example.org';
+  const worker=await load(isolated(t).build({...pair,QZ_PLUGIN_ORIGIN:old}));
+  const env={QZ_PLUGIN_ORIGIN:site,ASSETS:{fetch:()=>new Response('static')}};
+  const send=(url,method='GET')=>worker.fetch(new Request(url,{method,headers:{'X-Qingzhang':'1'}}),env);
+  for(const path of ['/plugin','/plugin.html']){
+    const response=await send(old+path);
+    assert.equal(response.status,302);
+    assert.equal(response.headers.get('Location'),site+'/plugin');
+    assert.equal(response.headers.get('Referrer-Policy'),'no-referrer');
+    assert.equal(await (await send(site+path)).text(),'static');
+    assert.equal((await send(old+path+'?state=test')).headers.get('Location'),null);
+    assert.equal((await send(old+path,'POST')).headers.get('Location'),null);
+  }
+  assert.equal((await send('https://preview.ledger.pages.dev/plugin')).headers.get('Location'),null);
+  for(const path of ['/mcp','/oauth/authorize','/api/plugin-session','/.well-known/oauth-authorization-server']){
+    assert.equal((await send(old+path)).status,404);
+  }
+  assert.equal((await send(site+'/api/plugin-session')).status,401);
+  assert.equal((await (await send(site+'/.well-known/oauth-authorization-server')).json()).issuer,site);
+  assert.equal((await (await send(site+'/.well-known/oauth-protected-resource/mcp')).json()).resource,site+'/mcp');
 });
 test('Pages uses PKCE with public identifiers and gives the complete runtime pair priority',async t=>{
   const {build}=isolated(t);

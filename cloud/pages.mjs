@@ -63,9 +63,21 @@ function pagesAdapter(defaults){
       const {url,key}=runtime?{url:env.SUPABASE_URL,key:env.SUPABASE_PUBLISHABLE_KEY}:defaults;
       const configured=publicPair(url,key);
       const mode=env.QZ_INSTANT_SIGNUP===undefined?defaults.QZ_INSTANT_SIGNUP:env.QZ_INSTANT_SIGNUP;
+      const site=env.QZ_PLUGIN_ORIGIN??defaults.QZ_PLUGIN_ORIGIN;
+      const current=new URL(request.url);
+      // Only the bare management link can move to the configured issuer.
+      // Never relay OAuth parameters, credentials or API calls between domains.
+      if((request.method==='GET'||request.method==='HEAD')&&!current.search&&
+         (current.pathname==='/plugin'||current.pathname==='/plugin.html')&&
+         /^https:\/\/[a-z0-9-]+\.pages\.dev$/.test(current.origin)&&current.origin!==site&&
+         typeof site==='string'&&/^https:\/\/[a-z0-9.-]+$/.test(site)){
+        return new Response(null,{status:302,headers:{
+          Location:site+'/plugin','Cache-Control':'no-store','Referrer-Policy':'no-referrer'
+        }});
+      }
       return handle(request,{
         ASSETS:env.ASSETS, AUTH_EMAIL_MODE:'pkce',
-        QZ_PLUGIN_ORIGIN:env.QZ_PLUGIN_ORIGIN??defaults.QZ_PLUGIN_ORIGIN,
+        QZ_PLUGIN_ORIGIN:site,
         QZ_INSTANT_SIGNUP:mode==='1'?'1':'0',
         AUTH_LIMIT:typeof env.AUTH_LIMIT?.limit==='function'?env.AUTH_LIMIT:localLimit,
         SUPABASE_URL:configured?url:undefined, SUPABASE_PUBLISHABLE_KEY:configured?key:undefined
@@ -87,6 +99,6 @@ await folder(staging,true);
 await folder(output,true);
 await checkFiles(output,[...assets,'_routes.json','_worker.js']);
 for(const file of assets)await copyFile(join(dist,file),join(output,file));
-await writeFile(join(output,'_routes.json'),JSON.stringify({version:1,include:['/api/*','/mcp','/oauth/*','/.well-known/*'],exclude:[]})+'\n');
+await writeFile(join(output,'_routes.json'),JSON.stringify({version:1,include:['/api/*','/mcp','/oauth/*','/.well-known/*','/plugin','/plugin.html'],exclude:[]})+'\n');
 await writeFile(join(output,'_worker.js'),worker);
 console.log('Pages 上传目录已生成，包含 '+assets.length+' 个静态文件、API 路由和独立 Worker。');
