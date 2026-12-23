@@ -17,6 +17,10 @@
 
 保存核对意见不会自动入账。网页暂未开放账单文件上传、任意更正流水或撤销。跨设备操作时，刷新页面可读取最新账本。如果其他页面已经保存变更，当前页面需刷新并重新核对。
 
+### ChatGPT 插件
+
+可选的[远程 MCP 接口](cloud/README.md#chatgpt-插件可选)支持在 ChatGPT 里查询、预览记账、确认保存和处理单条核对意见。使用青账账号登录授权，在「数据管理 → ChatGPT 连接」查看权限和撤销连接。
+
 ## 独立部署
 
 完整步骤见[部署与验收说明](cloud/README.md)。Cloudflare 负责网站与同源 API，Supabase 负责身份验证、服务端业务处理和 PostgreSQL 存储。
@@ -31,7 +35,7 @@
 
 2. 在新的 Supabase 项目中依次执行 [001](cloud/supabase/migrations/001_ledger.sql) 和 [002](cloud/supabase/migrations/002_workspace.sql)。已安装 001 且未使用的旧站只执行 002。旧版有流水或未过期的预览时，002 会拒绝升级，详见[升级条件](cloud/README.md#1-安装或升级数据库)。
 3. 创建 Supabase Edge Function `qz-ledger`，上传 [cloud/domain](cloud/domain) 下的四个文件，启用 `verify_jwt` 并部署。
-4. 选择 Cloudflare Pages 直接上传或 Workers 命令行发布。[cloud/ui](cloud/ui) 包含 26 个静态文件，Pages 上传包另含 API 入口和路由，共 28 个文件。请仅发布构建产物。
+4. 选择 Cloudflare Pages 直接上传或 Workers 命令行发布。[cloud/ui](cloud/ui) 包含 静态文件，Pages 上传包另含 API 入口和路由。请仅发布构建产物。
 5. 设置 Supabase Site URL，完成注册、登录和密码重置验收。团队外邮箱收信需要配置自有 SMTP。短期试用可按[免验证注册说明](cloud/README.md#临时免验证注册)同时调整站点和 Supabase，找回密码仍需邮件。
 
 ## 数据边界

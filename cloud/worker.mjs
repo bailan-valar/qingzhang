@@ -29,8 +29,8 @@ const cookie = (name,value='',age=0) => name+'='+value+'; Path=/; Secure; HttpOn
 const readCookie = (req,key) => (req.headers.get('Cookie')||'').split(';')
   .map(v=>v.trim()).find(v=>v.startsWith(key+'='))?.slice(key.length+1)||'';
 
-async function body(req,limit=16*1024) {
-  if (!/^application\/json(?:;|$)/i.test(req.headers.get('content-type')||'')) bad('请使用 JSON 请求。');
+async function body(req,limit=16*1024,form=false) {
+  if (!(form?/^application\/x-www-form-urlencoded(?:;|$)/i:/^application\/json(?:;|$)/i).test(req.headers.get('content-type')||'')) bad('请求格式有误。');
   const tooBig = ()=>{throw new Problem(413,'提交内容过长。');};
   if (Number(req.headers.get('content-length')) > limit) tooBig();
   if (!req.body) bad('请填写表单。');
@@ -43,7 +43,10 @@ async function body(req,limit=16*1024) {
     buffer.set(value,length);length+=value.byteLength;
   }
   let parsed;
-  try {parsed=JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(buffer.subarray(0,length)));}
+  try {
+    const raw=new TextDecoder('utf-8',{fatal:true}).decode(buffer.subarray(0,length));
+    parsed=form?uniqueParams(new URLSearchParams(raw)):JSON.parse(raw);
+  }
   catch {bad('提交格式有误。');}
   if (!parsed || typeof parsed!=='object' || Array.isArray(parsed)) bad('提交格式有误。');
   return parsed;
@@ -181,12 +184,114 @@ async function authenticate(action,input,req,send,pkce,instant) {
   }
   return flow?ok(flow):ok();
 }
+// The browser login and the ChatGPT bearer token are never interchangeable.
+const pluginScopes=['ledger.read','ledger.write','review.write'];
+const pluginApis=['plugin-session','plugin-consent','plugin-revoke'];
+const publicPluginPaths=['/mcp','/.well-known/oauth-protected-resource','/.well-known/oauth-protected-resource/mcp',
+  '/.well-known/oauth-authorization-server','/oauth/authorize','/oauth/request','/oauth/token','/oauth/register','/oauth/revoke'];
+function uniqueParams(params){
+  const result=Object.create(null);
+  for (const [k,v] of params) {
+    if (Object.hasOwn(result,k)) bad('参数重复。');
+    result[k]=v;
+  }
+  return result;
+}
+function pluginRequest(query,site){
+  if(typeof query!=='string'||query.length>6000||!query.startsWith('?'))bad('授权链接不完整。');
+  const p=uniqueParams(new URLSearchParams(query));
+  const allowed=new Set((p.scope||'ledger.read').split(' ').filter(Boolean));
+  if (p.response_type!=='code'||p.code_challenge_method!=='S256'||p.resource!==site+'/mcp'||
+      !/^qzp_[A-Za-z0-9_-]{43}$/.test(p.client_id||'')||!/^[A-Za-z0-9_-]{43}$/.test(p.code_challenge||'')||
+      !/^https:\/\/chatgpt\.com\/(?:connector_platform_oauth_redirect|connector\/oauth\/[a-zA-Z0-9_-]{1,180})$/.test(p.redirect_uri||'')||
+      !p.state||p.state.length>3072||/[\u0000-\u001f]/.test(p.state)||!allowed.has('ledger.read')||
+      [...allowed].some(v=>!pluginScopes.includes(v)))bad('授权请求无效，请从 ChatGPT 重新连接。');
+  return {client_id:p.client_id,redirect_uri:p.redirect_uri,resource:p.resource,challenge:p.code_challenge,
+    scope:pluginScopes.filter(s=>allowed.has(s)).join(' '),state:p.state};
+}
+async function pluginSession(req,site,action,send,token,marker){
+  async function call(op,params={}){
+    const r=await send('/rest/v1/rpc/qz_plugin_consent',{p_op:op,p_params:params},token);
+    if ([401,403].includes(r.status)) expired();
+    if (!r.success||!r.value||r.value.ok===false) bad('无法确认此授权，请重新连接。');
+    return r.value;
+  }
+  if(action==='plugin-session'){
+    const {email,connections}=await call('list');
+    return answer({email,connections},200,[],marker);
+  }
+  const input=await body(req);
+  if(action==='plugin-revoke'){
+    if(!/^[a-f0-9-]{36}$/i.test(input.id||''))bad('请选择有效的连接。');
+    await call('revoke',{id:input.id});
+    return answer({ok:true},200,[],marker);
+  }
+  const {state,...params}=pluginRequest(input.query,site);
+  const target=new URL(params.redirect_uri);
+  target.searchParams.set('state',state);
+  target.searchParams.set('iss',site);
+  if(input.decision==='allow'){
+    const code='qzc_'+base64url(crypto.getRandomValues(new Uint8Array(32)));
+    const digest=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(code));
+    const code_hash=Array.from(new Uint8Array(digest),b=>b.toString(16).padStart(2,'0')).join('');
+    await call('grant',{...params,code_hash});
+    target.searchParams.set('code',code);
+  }else if(input.decision==='deny')target.searchParams.set('error','access_denied');
+  else bad('请明确选择是否同意。');
+  return answer({redirect:target.href},200,[],marker);
+}
+async function pluginEndpoint(req,env,transport,url){
+  const {origin:site,pathname:path,search}=url;
+  const resource=site+'/mcp';
+  if(site!==env.QZ_PLUGIN_ORIGIN||url.protocol!=='https:')return answer({error:'not_found'},404);
+  if(req.headers.has('Origin')&&req.headers.get('Origin')!==site)return answer({error:'forbidden'},403);
+  if(path.startsWith('/.well-known/')){
+    if(req.method!=='GET')return answer({},405);
+    if(path.endsWith('/oauth-authorization-server'))return answer({
+      issuer:site,authorization_endpoint:site+'/oauth/authorize',registration_endpoint:site+'/oauth/register',
+      token_endpoint:site+'/oauth/token',revocation_endpoint:site+'/oauth/revoke',authorization_response_iss_parameter_supported:true,
+      grant_types_supported:['authorization_code','refresh_token'],response_types_supported:['code'],
+      token_endpoint_auth_methods_supported:['none'],revocation_endpoint_auth_methods_supported:['none'],
+      code_challenge_methods_supported:['S256'],scopes_supported:pluginScopes
+    });
+    return answer({resource,resource_name:'青账',authorization_servers:[site],scopes_supported:pluginScopes,
+      bearer_methods_supported:['header']});
+  }
+  if(path==='/oauth/authorize'||path==='/oauth/request'){
+    if(req.method!=='GET')return answer({},405);
+    const {scope}=pluginRequest(search,site);
+    if(path==='/oauth/request')return answer({scope});
+    // The login form is a static same-origin page with the site's full CSP.
+    return new Response(null,{status:302,headers:{Location:site+'/plugin'+search,'Cache-Control':'no-store','Referrer-Policy':'no-referrer'}});
+  }
+  if(search)return answer({error:'invalid_request'},400);
+  if(req.method!=='POST')return new Response(null,{status:405,headers:{Allow:'POST','Cache-Control':'no-store'}});
+  const isMcp=path==='/mcp',route=path.split('/').at(-1);
+  if(route==='register'){
+    const quota=await env.AUTH_LIMIT.limit({key:req.headers.get('CF-Connecting-IP')||'local'});
+    if(!quota.success)return answer({error:'temporarily_unavailable'},429);
+  }
+  const auth=req.headers.get('Authorization')||'';
+  const token=isMcp&&/^Bearer qza_[A-Za-z0-9_-]{43}$/i.test(auth)?auth.slice(7):undefined;
+  const input=await body(req,isMcp?65536:16384,route==='token'||route==='revoke');
+  const r=await gateway(env,transport)('/functions/v1/qz-plugin',{route,input},token);
+  if(r.status===202||r.status===204)return new Response(null,{status:r.status,headers:{'Cache-Control':'no-store'}});
+  const result=answer(r.value||{error:'temporarily_unavailable'},r.status);
+  if(isMcp&&(r.status===401||r.status===403)){
+    const error=r.status===403?'insufficient_scope':'invalid_token';
+    const scopes=({save_entry:'ledger.read ledger.write',save_review:'ledger.read review.write'})[input.params?.name];
+    const requested=typeof scopes==='string'?scopes:'ledger.read';
+    result.headers.set('WWW-Authenticate','Bearer resource_metadata="'+site+'/.well-known/oauth-protected-resource/mcp", error="'+error+'", scope="'+requested+'"');
+  }
+  return result;
+}
 async function api(req,env,transport) {
   const url=new URL(req.url), action=url.pathname.slice(5);
   const pkce=env.AUTH_EMAIL_MODE==='pkce';
   const isAuth=authActions.includes(action)||action===(pkce?'exchange':'verify');
-  if ((!isAuth&&!businessActions.includes(action)&&action!=='logout')||url.search) throw new Problem(404,'接口不存在。');
-  if (req.method!==(action==='data'?'GET':'POST')) throw new Problem(405,'请求方式不支持。');
+  const plugin=pluginApis.includes(action)&&url.origin===env.QZ_PLUGIN_ORIGIN&&url.protocol==='https:';
+  if ((!isAuth&&!plugin&&!businessActions.includes(action)&&action!=='logout')||url.search) throw new Problem(404,'接口不存在。');
+  if (req.method!==(['data','plugin-session'].includes(action)?'GET':'POST')) throw new Problem(405,'请求方式不支持。');
   if (req.headers.get('X-Qingzhang')!=='1' ||
       (req.headers.get('Sec-Fetch-Site')||'same-origin')!=='same-origin' ||
       (req.method==='POST' || req.headers.has('Origin')) && req.headers.get('Origin')!==url.origin) {
@@ -199,13 +304,14 @@ async function api(req,env,transport) {
   }
   const {token,marker}=getSession(req,AUTH);
   const expected=req.headers.get(TAB);
-  if (token && (expected!==null || action!=='data') && marker!==expected) expired();
+  if (token && (expected!==null || !['data','plugin-session'].includes(action)) && marker!==expected) expired();
   if (action==='logout') {
     if (token) await signOut(gateway(env,transport),token);
     return ok(cookie(AUTH),cookie(RESET),...(pkce?[cookie(PKCE)]:[]));
   }
   if (!token) expired();
   const send=gateway(env,transport);
+  if(plugin)return pluginSession(req,url.origin,action,send,token,marker);
   const payload=action==='data'?{}:await body(req,['review','classify','book','company'].includes(action)?2400000:limit);
   const r=await send('/functions/v1/qz-ledger',{action,payload},token);
   if ([401,403].includes(r.status)) expired();
@@ -217,7 +323,15 @@ async function api(req,env,transport) {
   return answer(r.value,200,[],marker);
 }
 export async function handle(req,env,transport=fetch) {
-  if (!new URL(req.url).pathname.startsWith('/api/')) return env.ASSETS.fetch(req);
+  const url=new URL(req.url);
+  if(publicPluginPaths.includes(url.pathname)){
+    try{return await pluginEndpoint(req,env,transport,url)}
+    catch(e){
+      const status=e instanceof Problem?e.status:502;
+      return answer({error:status>=500?'temporarily_unavailable':'invalid_request'},status);
+    }
+  }
+  if (!url.pathname.startsWith('/api/')) return env.ASSETS.fetch(req);
   const response=await apiResponse(req,env,transport);
   if (env.QZ_INSTANT_SIGNUP==='1') response.headers.set('X-Qingzhang-Instant','1');
   return response;

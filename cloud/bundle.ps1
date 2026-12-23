@@ -24,7 +24,11 @@ $files=@(
   'cloud/tests/pg.mjs','cloud/tests/browser.mjs','cloud/tests/database.mjs',
   'cloud/tests/worker.test.mjs','cloud/tests/pages.test.mjs','cloud/tests/workspace.sql',
   'cloud/tests/workspace.test.mjs','cloud/domain/dialog.ts','cloud/domain/dialog.mjs',
-  'cloud/supabase/migrations/003_dialog.sql','cloud/tests/dialog.sql','cloud/tests/dialog.test.mjs'
+  'cloud/supabase/migrations/003_dialog.sql','cloud/tests/dialog.sql','cloud/tests/dialog.test.mjs',
+  'cloud/ui/plugin.html','cloud/ui/plugin.js','cloud/ui/plugin.css',
+  'cloud/domain/plugin.ts','cloud/domain/plugin.mjs','cloud/domain/plugin-tools.mjs',
+  'cloud/supabase/migrations/004_plugin.sql','cloud/tests/plugin.sql','cloud/tests/plugin-ui.mjs',
+  'cloud/tests/plugin.test.mjs','cloud/tests/plugin-tools.test.mjs'
 )
 Add-Type -AssemblyName System.IO.Compression.FileSystem
 $verified=foreach ($entry in $files) {

@@ -241,6 +241,7 @@ function dataPage(){
  <p>确认记账、保存账户和提交核对意见时自动同步到当前账号。其他设备登录同一账号后，点击刷新查看最新进度。云端与本机账本分开。</p>
  <div class="dataCounts"><div>已入账流水<b>${db.ledger.length} 笔</b></div><div>导入批次<b>${db.batches.length} 个</b></div><div>支付宝核对单<b>${db.reviewRows.length} 笔</b></div></div>
  <div class="actions">${btn('nav:check','继续核对','primary','check')}${btn('nav:inbox','查看导入记录','border','inbox')}${btn('refresh','刷新数据','border','sync')}${btn('logout','退出登录','link')}</div></article>
+ <article><div class="cardtitle"><h2>ChatGPT 连接</h2><a href="/plugin.html" class="action">管理连接</a></div><p>查看青账的 MCP 地址和连接步骤，检查已授权的权限或撤销连接。</p></article>
  <article><h2>账本备份</h2><p>点击右上方「导出备份」可将当前版本的账户、流水、导入明细、批次和核对意见下载为 JSON 文件。文件包含私人财务信息，请妥善保管。</p></article>
  <article><h2>统计口径</h2><p>收支统计只含正式流水。净支出已扣除原消费的关联退款。记为收支的转账分别计入转出账本支出和转入账本收入。借款、还款和内部转账不计收支。公司垫付及报销回款单独跟踪，账本结余不代表银行卡余额。</p><p>审核编号只在各自导入库内有效。键盘按 Ctrl + ↓ 查看下一笔，按 Esc 关闭详情。</p></article></div>`;
 }

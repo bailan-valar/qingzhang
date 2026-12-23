@@ -1,0 +1,108 @@
+:root {
+  font-family:Inter,-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;
+  color:#192d2c;
+  background:#f4f8f7;
+  --green:#087865;
+  --muted:#536b66;
+  --edge:#dce7e3;
+}
+* {box-sizing:border-box}
+body {
+  margin:0;
+  min-height:100vh;
+  min-height:100dvh;
+  padding:clamp(18px,5vw,52px) 14px;
+  display:grid;
+  place-items:center;
+  background:radial-gradient(ellipse at 25% 8%,#e4f5ee,transparent 65%);
+}
+main {
+  width:min(100%,536px);
+  min-width:0;
+  border:1px solid var(--edge);
+  border-radius:24px;
+  background:white;
+  box-shadow:0 22px 80px -26px #0c473528;
+  overflow:hidden;
+  --pad:clamp(22px,5vw,38px);
+}
+header {
+  padding:22px var(--pad);
+  display:flex;
+  align-items:center;
+  gap:10px;
+  color:#164a40;
+  font-size:1.35rem;
+  font-weight:700;
+  background:linear-gradient(90deg,#e2f5ed 15%,#e2f5ede8 35%,#e2f5ed00),url(/art.svg) right 60%/72% auto no-repeat,#e2f5ed;
+}
+#view {padding:28px var(--pad) 32px;overflow-wrap:anywhere}
+h1,h2,p,ol,ul {margin:0}
+h1 {font-size:1.42rem;line-height:1.45;letter-spacing:-.03em}
+h2 {font-size:1.04rem;margin:24px 0 12px}
+p,ol,small {font-size:.9rem;line-height:1.65;color:var(--muted)}
+h1+p,.account+p {margin-top:8px}
+a,button {font:inherit;color:var(--green);cursor:pointer}
+a {text-underline-offset:3px}
+button,input,textarea {font:inherit;min-width:0;border:1px solid var(--edge);border-radius:10px;background:white;color:inherit}
+button {min-height:44px;padding:9px 15px;font-size:.92rem;font-weight:570}
+button:disabled {opacity:.48;cursor:default}
+button:enabled:hover {background:#f2f8f6}
+button.primary {background:var(--green);border-color:var(--green);color:white}
+button.primary:enabled:hover {background:#076654}
+button.link {color:var(--green);min-height:36px;padding:5px 0;background:none;border:0;font-size:.875rem}
+button.danger {color:#a13531;border-color:#edd4d1}
+button.danger:enabled:hover {background:#fff4f2}
+:focus-visible {outline:3px solid #60b8a6;outline-offset:3px}
+.account,.connection,.address,.actions,.links {display:flex;align-items:center;justify-content:space-between;gap:12px}
+.account {background:#f1f7f5;border-radius:13px;margin:18px 0;padding:13px 16px}
+.account b,.account small,.connection b,.connection small {display:block}
+.account b,.connection b {font-size:.95rem;line-height:1.5}
+.account small,.connection small {font-size:.815rem}
+.account button,.connection button,.address button {flex:none}
+.account div,.connection div {min-width:0}
+.access {padding:0;list-style:none}
+.access li {display:flex;align-items:flex-start;gap:12px;padding:13px 0;border-bottom:1px solid #e7efec}
+.access svg {flex:none;padding:7px;border-radius:10px;background:#e8f6ef;color:var(--green)}
+.access strong {font-size:.96rem;line-height:1.55}
+.access p {margin-top:2px;font-size:.865rem}
+.hint {margin:15px 0;font-size:.85rem}
+.consent {display:flex;align-items:flex-start;gap:10px;line-height:1.55;cursor:pointer;font-size:.92rem}
+input[type=checkbox] {accent-color:var(--green);width:19px;height:19px;margin:2px 0 0;flex:none}
+.actions {margin-top:20px}
+.actions button {flex:1;min-height:46px}
+.actions .primary {flex:1.6}
+.links {font-size:.875rem;margin-top:18px;flex-wrap:wrap}
+form {display:grid;gap:18px;margin-top:21px}
+form label {font-size:.91rem;display:grid;gap:8px}
+input:not([type=checkbox]) {width:100%;padding:11px 12px;font-size:1rem;height:46px}
+form button.primary {min-height:46px}
+.connection {border-top:1px solid var(--edge);padding:14px 0}
+.connection p {font-size:.86rem;margin:5px 0}
+.connection button {padding-inline:11px}
+.confirm {margin-top:12px;padding:14px;border:1px solid #edd4d1;border-radius:14px;background:#fffafa}
+.confirm .actions {margin-top:12px}
+ol {padding-left:1.4em}
+ol li {margin:9px 0}
+.address {margin-top:13px;gap:8px}
+.address textarea {width:100%;color:#305d55;background:#f5f9f7;line-height:1.45;padding:9px 12px;resize:none;overflow-wrap:anywhere}
+.address button {min-width:70px}
+.message {border-radius:10px;padding:11px 14px;margin-top:14px;background:#ebf7f0;color:#12624d}
+.message[role=alert] {color:#932f2b;background:#fff3ed}
+.message:empty {display:none}
+@media (max-width:480px) {
+  body {padding:12px}
+  main {border-radius:19px;--pad:20px}
+  header {padding-block:15px;font-size:1.2rem}
+  header img {width:31px;height:31px}
+  #view {padding-block:21px 24px}
+  h1 {font-size:1.28rem}
+  .account {display:grid;grid-template-columns:1fr auto;gap:0 6px;padding:5px 12px 11px;margin:14px 0}
+  .account div {display:contents}
+  .account b {grid-column:1/-1}
+  .account button {grid-column:2;grid-row:1}
+  .address {flex-direction:column;align-items:stretch}
+  .actions {gap:8px}
+  .actions button {padding-inline:9px}
+  .access li {padding:10px 0}
+}

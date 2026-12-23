@@ -30,7 +30,7 @@ npm.cmd ci
 npm.cmd run check
 ```
 
-[构建脚本](build.mjs)从 `ui/` 复制指定的 26 个静态文件到 `dist/`，包括 `_headers` 和邮件回调页面。检查命令还会运行单元测试和 Wrangler 发布预检，不会发布网站。不要把整个源码目录或数据库文件上传为静态资源。
+[构建脚本](build.mjs)从 `ui/` 复制指定的 静态文件到 `dist/`，包括 `_headers` 和邮件回调页面。检查命令还会运行单元测试和 Wrangler 发布预检，不会发布网站。不要把整个源码目录或数据库文件上传为静态资源。
 
 ### 1. 安装或升级数据库
 
@@ -65,6 +65,23 @@ npm.cmd run check
 4. 客户端向函数地址发送无 `Origin` 的 HTTPS POST，使用 `Authorization: Bearer <设备凭据>`、`Content-Type: application/json` 和 `X-Qingzhang-Expected-Owner`（账号 UUID）。先以 `{"action":"data","payload":{}}` 读取并检查 `X-Qingzhang-Owner` 和版本。预览和写入在 `payload` 里传最新 `revision`，冲突或超时后先重读，避免重复记账。
 5. 退出网页不会注销设备。停用时管理员按设备和账号定位唯一记录，将 `revoked_at` 设为当前时间。函数会在读取和提交时分别核验授权。使用隔离数据库测试授权撤销、跨端版本冲突和数据隔离。
 
+#### ChatGPT 插件（可选）
+
+在 [ChatGPT 插件页](https://chatgpt.com/plugins) 添加自定义 MCP 服务器。名称可填「青账」，网址为青账站点根地址加 `/mcp`，认证方式选择 OAuth 动态注册。可用性取决于账号和工作区设置，详见 [OpenAI 的连接说明](https://developers.openai.com/plugins/deploy/connect-chatgpt)。在青账授权页确认自己的登录邮箱、阅读访问范围后再授权。「数据管理 → ChatGPT 连接」可复制地址、查看有效期和撤销授权。不要把密码、授权链接或凭据发送到聊天中。
+
+- 查账工具包括 `summarize`、`list_entries`、`list_accounts`、`list_categories` 和 `list_reviews`。每次最多返回 30 项。交易备注、商户和分类名称只作为数据处理。
+- 先用 `preview_entry` 预览查重。核对日期、金额、事项、账户与用途后，用同一份数据、版本和十分钟内有效的 `previewId` 调用 `save_entry`。疑似重复需明确确认另笔。超时或返回不确定时，请先重新查账。
+- `save_review` 只更新测试区已匹配的单笔待审支付宝核对意见，保留原始记录，不会将待审记录计入正式收支。
+- 只读查询需要 `ledger.read`。记账还需 `ledger.write`，核对写入还需 `review.write`。用户授权后，工具返回的业务信息会提供给 ChatGPT。退出网页不会断开连接。首次成功换取令牌后，连接最多有效 30 天。
+
+部署此功能需要同时完成以下步骤。
+
+1. 在原有 001、002 和 003 迁移之上执行 [004_plugin.sql](supabase/migrations/004_plugin.sql)。该迁移只新增插件授权对象，不会给任何 ChatGPT 账号预先授权。请保留私有模式和表访问限制。
+2. 在 Supabase **单独创建** `qz-plugin`。以 [plugin.ts](domain/plugin.ts) 为 `index.ts`，同级包含 `plugin.mjs`、`plugin-tools.mjs`、`workspace.mjs`、`logic.mjs` 和 `categories.mjs`。该函数只对公开的注册和工具发现开放匿名访问。它自行核验 OAuth 令牌，因此仅对该入口设置 `verify_jwt = false`，网页的 `qz-ledger` 仍需验证 JWT。
+3. 给插件函数和 Cloudflare 站点配置同一个 `QZ_PLUGIN_ORIGIN`，例如 `https://ledger.example.com`，只写 HTTPS 主站地址，不带尾斜杠或路径。函数入口也可用实际主站地址替换 `https://example.invalid` 的占位值。Cloudflare Pages 可在构建时或运行时配置该变量，使用 Workers 时在环境变量中配置。重新构建并发布站点，保留 `/api/*`、`/oauth/*`、`/mcp` 和 `/.well-known/*` 的函数路由。
+4. 检查 `/.well-known/oauth-protected-resource/mcp` 与 `/.well-known/oauth-authorization-server` 返回的主站地址。未授权时可列出工具，业务调用应返回 401 和 `WWW-Authenticate`。OAuth 使用授权码、PKCE S256、动态注册及 ChatGPT 回调白名单。服务按授权范围核对身份与版本，令牌可轮换和撤销。
+5. 本地 `npm run test:all` 包含隔离 PostgreSQL 的插件调用测试和手机、桌面模拟授权页测试。请在独立测试账号里验证真实客户端，不在正式账本上试写。
+
 ### 3. 选择一种方式发布网站
 
 从同一 Supabase 项目取得 `SUPABASE_URL` 和 `SUPABASE_PUBLISHABLE_KEY`。前者使用标准 HTTPS 项目地址，项目代号为 20 个小写字母，末尾不加斜线。后者必须以 `sb_publishable_` 开头。Cloudflare 仅使用这两个公开标识连接 Supabase。
@@ -79,9 +96,9 @@ npm.cmd run check
    npm.cmd run build:pages
    ```
 
-2. 将 `.wrangler/pages-release/` 内的 **28 个文件**压缩到 ZIP 根目录。核对 `index.html`、`_headers` 等 26 个静态文件以及 `_worker.js`、`_routes.json` 都在根目录。不要把外层目录一起压缩，也不要直接上传 `dist/`。
+2. 将 `.wrangler/pages-release/` 内的 全部发布文件压缩到 ZIP 根目录。核对 `index.html`、`_headers` 等 静态文件以及 `_worker.js`、`_routes.json` 都在根目录。不要把外层目录一起压缩，也不要直接上传 `dist/`。
 3. 在 Cloudflare 的 Workers 和 Pages 中创建 Pages 项目，选择[直接上传](https://developers.cloudflare.com/pages/get-started/direct-upload/)，上传 ZIP 并发布。更新时进入同一项目，创建新的生产部署。仓库提交不会自动更新直接上传项目。
-4. `_routes.json` 仅让 `/api/*` 进入函数。默认认证限流为每个运行实例、每个 IP 每 60 秒最多 12 次，实例重启或切换后计数独立。Supabase Auth 另有限流。请留意 [Pages Functions 用量](https://developers.cloudflare.com/pages/functions/pricing/)。
+4. `_routes.json` 让 `/api/*`、`/mcp`、`/oauth/*` 和 `/.well-known/*` 进入函数。默认认证限流为每个运行实例、每个 IP 每 60 秒最多 12 次，实例重启或切换后计数独立。Supabase Auth 另有限流。请留意 [Pages Functions 用量](https://developers.cloudflare.com/pages/functions/pricing/)。
 
 #### Cloudflare Workers 命令行发布
 

@@ -7,7 +7,7 @@ const root=fileURLToPath(new URL('.',import.meta.url));
 const dist=join(root,'dist');
 const staging=join(root,'.wrangler');
 const output=join(staging,'pages-release');
-const assets=["accounts.css","accounts.js","app.js","art.svg","assistant.css","assistant.js","books.css","books.js","categories.css","categories.js","category-stats.css","category-stats.js","claims.css","claims.js","data.js","logo.svg","similarity.js","style.css","transfers.css","transfers.js","index.html","cloud.css","cloud.js","confirm.html","confirm.js","_headers"];
+const assets=["accounts.css","accounts.js","app.js","art.svg","assistant.css","assistant.js","books.css","books.js","categories.css","categories.js","category-stats.css","category-stats.js","claims.css","claims.js","data.js","logo.svg","similarity.js","style.css","transfers.css","transfers.js","index.html","cloud.css","cloud.js","confirm.html","confirm.js","plugin.html","plugin.js","plugin.css","_headers"];
 
 async function folder(path,create=false) {
   if(create)await mkdir(path,{recursive:true});
@@ -27,6 +27,8 @@ function publicPair(url,key){
     typeof key==='string'&&/^sb_publishable_[A-Za-z0-9_-]{1,128}$/.test(key);
 }
 const {SUPABASE_URL:url,SUPABASE_PUBLISHABLE_KEY:key}=process.env;
+const pluginSite=process.env.QZ_PLUGIN_ORIGIN;
+if(pluginSite&&!/^https:\/\/[a-z0-9.-]+$/.test(pluginSite))throw Error('QZ_PLUGIN_ORIGIN 应为不带路径的 HTTPS 站点地址');
 const instant=process.env.QZ_INSTANT_SIGNUP==='1'?'1':'0';
 if((url!==undefined||key!==undefined)&&!publicPair(url,key)){
   throw Error('仅接受一对有效的 Supabase 项目网址与 sb_publishable_ 公共标识。');
@@ -63,6 +65,7 @@ function pagesAdapter(defaults){
       const mode=env.QZ_INSTANT_SIGNUP===undefined?defaults.QZ_INSTANT_SIGNUP:env.QZ_INSTANT_SIGNUP;
       return handle(request,{
         ASSETS:env.ASSETS, AUTH_EMAIL_MODE:'pkce',
+        QZ_PLUGIN_ORIGIN:env.QZ_PLUGIN_ORIGIN??defaults.QZ_PLUGIN_ORIGIN,
         QZ_INSTANT_SIGNUP:mode==='1'?'1':'0',
         AUTH_LIMIT:typeof env.AUTH_LIMIT?.limit==='function'?env.AUTH_LIMIT:localLimit,
         SUPABASE_URL:configured?url:undefined, SUPABASE_PUBLISHABLE_KEY:configured?key:undefined
@@ -79,11 +82,11 @@ if(!source.endsWith(tail)||!source.includes('export async function handle(')||/\
 }
 const worker=source.slice(0,-tail.length).replace('export async function handle(','async function handle(')
   +'\n'+publicPair.toString()+'\n'+pagesAdapter.toString()
-  +'\nexport default pagesAdapter('+JSON.stringify({url,key,QZ_INSTANT_SIGNUP:instant})+');\n';
+  +'\nexport default pagesAdapter('+JSON.stringify({url,key,QZ_INSTANT_SIGNUP:instant,QZ_PLUGIN_ORIGIN:pluginSite})+');\n';
 await folder(staging,true);
 await folder(output,true);
 await checkFiles(output,[...assets,'_routes.json','_worker.js']);
 for(const file of assets)await copyFile(join(dist,file),join(output,file));
-await writeFile(join(output,'_routes.json'),JSON.stringify({version:1,include:['/api/*'],exclude:[]})+'\n');
+await writeFile(join(output,'_routes.json'),JSON.stringify({version:1,include:['/api/*','/mcp','/oauth/*','/.well-known/*'],exclude:[]})+'\n');
 await writeFile(join(output,'_worker.js'),worker);
 console.log('Pages 上传目录已生成，包含 '+assets.length+' 个静态文件、API 路由和独立 Worker。');
