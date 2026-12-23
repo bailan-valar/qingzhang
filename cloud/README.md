@@ -5,10 +5,10 @@
 | 部分 | 文件 | 职责 |
 | --- | --- | --- |
 | Cloudflare Pages 或 Workers | [ui](ui)、[worker.mjs](worker.mjs) | 手机和桌面界面、同源 API、登录和会话检查 |
-| Supabase Edge Function | [domain](domain) 中的四个文件 | 运行服务端业务逻辑，校验记账、审核和批量变更 |
+| Supabase Edge Function | [domain](domain) 中的网页入口及业务模块 | 运行服务端业务逻辑，校验记账、审核和批量变更 |
 | Supabase Auth 与 PostgreSQL | [数据库迁移](supabase/migrations) | 邮箱账户、身份和会话校验、按用户保存账本与变更历史 |
 
-新账号从空账本开始。私有站的界面与业务功能已一次性迁入这份代码。原站数据如需迁移，须另行授权、一次性导入并核验。两站不持续同步，云端未适配本机 `ledger.py`、SQLite 或 Obsidian。请勿将用户的原始数据、迁移文件或备份放入公开仓库。
+新账号从空账本开始。私有站的界面与业务功能已一次性迁入这份代码。原站数据如需迁移，须另行授权、一次性导入并核验。两站不持续同步，云端不会自动读写本机 SQLite 或 Obsidian。对话客户端可通过单独授权的设备接口访问同一账号。请勿将用户的原始数据、迁移文件或备份放入公开仓库。
 
 ## 使用方式
 
@@ -54,6 +54,16 @@ npm.cmd run check
 3. 启用 JWT 验证（`verify_jwt = true`），部署并核对函数名。更新业务规则时，将同一版本的四个文件一起重新部署。
 
 函数先用登录用户的令牌读取当前账本和会话，再在服务端验证业务规则。写入时只提交服务端计算的变更，数据库再次核对会话和版本，整批成功后更新版本。高权限写入使用 Supabase 函数运行环境提供的服务端凭据。**不要把服务端密钥、`service_role` 或数据库密码复制到 Cloudflare、浏览器或仓库。**
+
+#### 对话设备接口
+
+仅需网页时跳过本节。独立客户端可通过 `qz-dialog` 使用同一个工作区、业务规则和版本锁。仓库只提供通用服务端实现和隔离测试，不包含个人客户端、设备授权或账目。
+
+1. 完成 002 后一次性执行 [003_dialog.sql](supabase/migrations/003_dialog.sql)。保留 `qz_private` 和 `qz_rpc` 的访问限制。迁移不会给任何设备自动授权。
+2. **另外创建** `qz-dialog`。把 [dialog.ts](domain/dialog.ts) 作为该函数的 `index.ts`，同级放入 `dialog.mjs`、`workspace.mjs`、`logic.mjs` 和 `categories.mjs`。仅此函数设置 `verify_jwt = false`，由函数和数据库校验设备凭据。网页的 `qz-ledger` 必须继续验证 JWT。变更共用模块后同步更新这两个函数。
+3. 由可信客户端在本机生成 32 个随机字节，使用无填充的 base64url 编码并加 `qzd_` 前缀，妥善保护该凭据。管理员核实账号归属后，在 `qz_private.dialog_devices` 中登记唯一设备 `id`、对应 `user_id` 及完整凭据 UTF-8 字节的 SHA-256 小写十六进制 `digest`。可设置 `expires_at`。不要把原文、摘要或真实账号提交到仓库或日志。
+4. 客户端向函数地址发送无 `Origin` 的 HTTPS POST，使用 `Authorization: Bearer <设备凭据>`、`Content-Type: application/json` 和 `X-Qingzhang-Expected-Owner`（账号 UUID）。先以 `{"action":"data","payload":{}}` 读取并检查 `X-Qingzhang-Owner` 和版本。预览和写入在 `payload` 里传最新 `revision`，冲突或超时后先重读，避免重复记账。
+5. 退出网页不会注销设备。停用时管理员按设备和账号定位唯一记录，将 `revoked_at` 设为当前时间。函数会在读取和提交时分别核验授权。使用隔离数据库测试授权撤销、跨端版本冲突和数据隔离。
 
 ### 3. 选择一种方式发布网站
 

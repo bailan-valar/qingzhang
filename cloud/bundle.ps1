@@ -23,7 +23,8 @@ $files=@(
   'cloud/supabase/templates/confirm-signup.html','cloud/supabase/templates/reset-password.html','cloud/tests/ledger.sql',
   'cloud/tests/pg.mjs','cloud/tests/browser.mjs','cloud/tests/database.mjs',
   'cloud/tests/worker.test.mjs','cloud/tests/pages.test.mjs','cloud/tests/workspace.sql',
-  'cloud/tests/workspace.test.mjs'
+  'cloud/tests/workspace.test.mjs','cloud/domain/dialog.ts','cloud/domain/dialog.mjs',
+  'cloud/supabase/migrations/003_dialog.sql','cloud/tests/dialog.sql','cloud/tests/dialog.test.mjs'
 )
 Add-Type -AssemblyName System.IO.Compression.FileSystem
 $verified=foreach ($entry in $files) {

@@ -24,4 +24,8 @@ await isolatedPG((sql,source)=>{
   sql(migration);
   sql(source('./workspace.sql'));
   console.log('青账工作区迁移、权限、会话、版本冲突和历史测试通过');
+  sql(source('../supabase/migrations/003_dialog.sql'));
+  sql(source('./workspace.sql'));
+  sql(source('./dialog.sql'));
+  console.log('青账设备授权、网页兼容性、跨端冲突与历史测试通过');
 },{legacy:true});
