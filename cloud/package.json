@@ -7,7 +7,7 @@
     "build:pages": "npm run build && node pages.mjs",
     "test": "npm run build && node --test tests/*.test.mjs",
     "test:db": "node tests/pg.mjs",
-    "test:browser": "npm run build && node tests/browser.mjs && node tests/browser.mjs --pkce",
+    "test:browser": "npm run build && node tests/browser.mjs && node tests/browser.mjs --pkce && node tests/browser.mjs --instant",
     "test:all": "npm run check && npm run test:db && npm run test:browser",
     "check": "npm test && wrangler deploy --dry-run",
     "dev": "npm run build && wrangler dev",

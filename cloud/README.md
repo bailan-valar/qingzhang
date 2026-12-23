@@ -6,7 +6,7 @@
 
 ## 使用方式
 
-1. 注册邮箱和密码，打开最新的验证邮件，点击确认。验证后用同一邮箱登录。如邮件没到，可以在登录页重发。
+1. 使用本人邮箱和密码注册。默认在最新的验证邮件中点击确认，再用同一邮箱登录。如果页面提示注册无需邮箱验证，注册成功后将直接进入空账本。
 2. 点击「记一笔」，选择类型、用途和实际账户，先预览，再确认。出现重复提醒时，先核对已有流水，确实是另一笔时才重新预览。
 3. 退款和报销回款从原支出进入。两者合计不能超过支出金额。转账和还款按一笔记录账户两端，垫付与回款不计个人收支。
 4. 在「数据管理」核实当前邮箱，按需导出 JSON。收支明细页可导出筛选后的 CSV。文件含敏感内容，应加密保管。JSON 是便于查看的副本，完整恢复还需要数据库备份。
@@ -73,6 +73,15 @@ npx.cmd wrangler secret put SUPABASE_PUBLISHABLE_KEY
 - [Supabase 默认发信服务](https://supabase.com/docs/guides/auth/auth-smtp)仅可向项目团队邮箱发送。要让普通用户注册，请在 Supabase Auth 配置自有 SMTP 服务并验证发件域名，按提供方要求配置发件记录。不要把 SMTP 密码交给浏览器或 Worker。检查发送速率限制和费用。
 - 使用 Workers 命令行发布且已配置 SMTP 时，还可切换到自定义邮件。移除 wrangler.jsonc 中的 AUTH_EMAIL_MODE 变量，重新发布，并在 Email Templates 中将 Confirm signup 和 Reset password 分别替换为[注册邮件模板](supabase/templates/confirm-signup.html)和[找回密码模板](supabase/templates/reset-password.html)的 HTML 源码。两封邮件会指向 /confirm，用户按下确认按钮时才提交验证。禁用邮件链接追踪和改写。切换后需重发验证邮件。两种模式不要混用。
 - 如果需要本地连接专用 Supabase 测试项目，在本目录创建未跟踪的 .dev.vars 文件，分别填写 SUPABASE_URL 和 SUPABASE_PUBLISHABLE_KEY。使用 npm.cmd run dev 在本地打开。仅用测试项目和模拟账目，邮件链接会发往项目已配置的 Site URL。
+
+#### 临时免验证注册
+
+仅建议在试用期使用。关闭验证期间，任何人都可以用未被占用的邮箱注册，青账无法确认注册人是否拥有该邮箱。请核对邮箱拼写，妥善保存密码。找回密码仍需验证邮件，未配置外部 SMTP 时，团队外邮箱无法收到找回邮件。
+
+- 在 Supabase 的 Authentication → Sign In / Providers 中保留允许注册和 Email 登录，关闭 Confirm email。继续禁用匿名登录。按 [Supabase 配置说明](https://supabase.com/docs/guides/auth/general-configuration)，这会自动确认新账号。现有的数据库会话校验和账号隔离保持不变。
+- Pages 直接上传时，在构建前运行 `$env:QZ_INSTANT_SIGNUP = '1'`，再执行 `npm.cmd run build:pages` 并发布新版本。也可在 Pages 的生产环境变量里将 `QZ_INSTANT_SIGNUP` 设置为字符串 `1` 后重新部署。运行时设置优先。Workers 命令行部署则在 wrangler.jsonc 的 vars 中配置同名字符串。仅服务端可启用此模式。
+- 开关切换时应一并更新站点和 Supabase。确认注册提示已变化，注册成功直接进入空账本，退出后可以凭原密码再次登录。注册不会触发邮件，密码重置继续使用原有验证流程。
+- 恢复验证时，在 Supabase 重新打开 Confirm email，把部署参数改成字符串 `0` 并重新发布。重新启用验证不会证明试用期已注册账号的邮箱归属。
 
 ### 4. 上线验收
 

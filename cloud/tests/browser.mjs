@@ -18,8 +18,10 @@ const textValue=value=>"convert_from(decode('"+bytes(value)+"','hex'),'UTF8')";
 const assets=new URL('../dist/',import.meta.url);
 const allowed=readFileSync(new URL('_headers',assets),'utf8').trim().split('\n').slice(1);
 const resultDir=new URL('../test-results/',import.meta.url);
-const pkce=process.argv.includes('--pkce');
+const instant=process.argv.includes('--instant');
+const pkce=instant||process.argv.includes('--pkce');
 const env={
+  QZ_INSTANT_SIGNUP:instant?'1':undefined,
   AUTH_EMAIL_MODE:pkce?'pkce':undefined,
   SUPABASE_URL:'https://isolated.supabase.co',SUPABASE_PUBLISHABLE_KEY:'sb_publishable_simulated',
   AUTH_LIMIT:{limit:async()=>({success:true})},
@@ -52,7 +54,8 @@ function fakeAuth(sql) {
     const token=randomUUID();
     sql("insert into auth.sessions(id,user_id) values ('"+token+"','"+account.id+"')");
     sessions.set(token,account);
-    return json({access_token:token,expires_in:3600,user:{email_confirmed_at:new Date().toISOString(),is_anonymous:false}});
+    return json({access_token:token,expires_in:3600,user:{id:account.id,email:account.id===user?email:other,
+      email_confirmed_at:new Date().toISOString(),is_anonymous:false}});
   };
   const transport=async (url,opts)=>{
     const path=new URL(url).pathname;
@@ -60,9 +63,15 @@ function fakeAuth(sql) {
     const account=states.get(data.email);
     const token=opts.headers.Authorization?.slice(7);
     const current=sessions.get(token);
+    if(path==='/auth/v1/signup'&&instant){
+      assert.equal(data.code_challenge,undefined);
+      assert.equal(data.code_challenge_method,undefined);
+      if(account)return json({error_code:'user_already_exists'},422);
+    }
     if(path==='/auth/v1/signup' && data.email===email && !account) {
-      states.set(email,{id:user,verified:false,password:data.password});
-      sql("insert into auth.users(id,email) values ('"+user+"','"+email+"')");
+      states.set(email,{id:user,verified:instant,password:data.password});
+      sql("insert into auth.users(id,email,email_confirmed_at) values ('"+user+"','"+email+"',"+(instant?'now()':'null')+")");
+      if(instant)return session(states.get(email));
       sendLink('signup',email,data);
       return json({});
     }
@@ -162,14 +171,42 @@ await isolatedPG(async sql=>{
     }
     await page.goto(origin);
     await msg('登录青账');await checkWidth();await capture('login');
+    assert.equal(await page.locator('[data-auth="resend"]').count(),instant?0:1);
+    if(instant){
+      await page.goto(origin+'/?auth=invalid');
+      await msg('链接无效或已过期');
+      assert.equal(await page.locator('[data-auth="resend"]').count(),0);
+      assert.equal(page.url(),origin+'/');
+    }
     await page.setViewportSize({width:390,height:844});
     await click('注册');await msg('注册青账');await checkWidth();await capture('signup-mobile');
+    if(instant){
+      await msg('注册无需邮箱验证');
+      await type('email',other);await type('password',password);await type('confirmPassword',password);
+      await click('注册青账');await page.locator('.qz-form .error:not(:empty)').waitFor();
+      assert.equal(mailbox.size,0);
+    }
     await type('email',email);await type('password',password);await type('confirmPassword',password);
-    await click('注册青账');await msg('最新的验证链接');
-    await login(email,password);await msg('尚未验证');
-    await click('重发验证邮件');await click('重新发送验证邮件');await msg('最新的验证链接');
-    assert.equal(mailbox.size,2);
-    await verify('signup');await msg('邮箱已验证');
+    if(instant){
+      const observing=await context.newPage();
+      await observing.goto(origin);
+      await observing.getByText('登录青账').waitFor({timeout:6000});
+      await click('注册青账');await msg('从第一笔流水开始');
+      await observing.getByText('其他页面已更改登录状态',{exact:false}).waitFor({timeout:6000});
+      await observing.close();
+      assert.equal(mailbox.size,0);
+      assert.equal(await page.evaluate(()=>document.cookie),'');
+      await page.reload();await msg('从第一笔流水开始');
+      await page.locator('button[data-go="menu"]').click();
+      await page.locator('[data-go="logout"]').first().click();await msg('已退出登录');
+      assert.equal(await page.locator('[data-auth="resend"]').count(),0);
+    }else{
+      await click('注册青账');await msg('最新的验证链接');
+      await login(email,password);await msg('尚未验证');
+      await click('重发验证邮件');await click('重新发送验证邮件');await msg('最新的验证链接');
+      assert.equal(mailbox.size,2);
+      await verify('signup');await msg('邮箱已验证');
+    }
     await login(email,password);await msg('从第一笔流水开始');
     await checkWidth();await capture('empty-mobile');
     assert.equal(await page.evaluate(()=>document.cookie), '');
@@ -199,7 +236,9 @@ await isolatedPG(async sql=>{
     await login(other,password);await msg('从第一笔流水开始');
     assert.equal(await page.getByText('模拟午餐',{exact:false}).count(),0);
     await page.locator('[data-go="logout"]').first().click();await msg('已退出登录');
-    await click('忘记密码？');await type('email',email);await click('发送重置邮件');await msg('请查收密码重置邮件');
+    await click('忘记密码？');
+    if(instant)await msg('目前仅部分邮箱可以接收密码重置邮件');
+    await type('email',email);await click('发送重置邮件');await msg('请查收密码重置邮件');
     await verify('recovery');await msg('设置新密码');
     await type('password',secondPassword);await type('confirmPassword',secondPassword);
     await click('保存新密码');await msg('密码已更新');

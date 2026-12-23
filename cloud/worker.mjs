@@ -96,7 +96,7 @@ async function beginPkce(action,params) {
   // The latest email request replaces this browser's previous flow.
   return cookie(PKCE,verifier,600);
 }
-async function authenticate(action,input,req,send,pkce) {
+async function authenticate(action,input,req,send,pkce,instant) {
   const {password,type,token_hash}=input;
   const clearFlow=pkce?[cookie(PKCE)]:[];
   if (action==='verify'||action==='exchange') {
@@ -144,20 +144,34 @@ async function authenticate(action,input,req,send,pkce) {
     if (typeof password!=='string'||!password) bad('请输入密码。');
     const r=await send('/auth/v1/token?grant_type=password',{email,password});
     if (!r.success || !r.value?.user?.email_confirmed_at || r.value.user.is_anonymous) {
-      bad('邮箱或密码有误，或邮箱尚未验证。');
+      bad(instant?'邮箱或密码有误。':'邮箱或密码有误，或邮箱尚未验证。');
     }
     return ok(sessionCookie(AUTH,r.value,3600),cookie(RESET),...clearFlow);
   }
+  if (instant && action==='resend') bad('当前注册无需验证邮箱。');
   const [endpoint,params]={
     signup:['signup',{email,password}],resend:['resend',{type:'signup',email}],forgot:['recover',{email}]
   }[action];
   // Supabase uses the configured project Site URL. Never forward a redirect
   // target, Referer or Host from a client.
-  const flow=pkce?await beginPkce(action,params):null;
+  // Supabase auto-confirm returns a session directly. Recovery still uses PKCE.
+  const direct=instant && action==='signup';
+  const flow=pkce&&!direct?await beginPkce(action,params):null;
   const r=await send('/auth/v1/'+endpoint,params);
   if (action==='signup'&&r.value?.access_token) {
+    // Supabase populates email_confirmed_at even when auto-confirm is enabled.
+    // Only the explicit server setting may turn a signup into a login.
+    if (direct && r.success && r.value.user?.email_confirmed_at && r.value.user.is_anonymous===false) {
+      return answer({ok:true,signedIn:true},200,[sessionCookie(AUTH,r.value,3600),cookie(RESET),...clearFlow]);
+    }
     await signOut(send,r.value.access_token);
+    if (direct) throw new Problem(502,'未能建立登录会话，请尝试登录。');
     throw new Problem(503,'请管理员启用邮箱验证后再开放注册。');
+  }
+  if (direct) {
+    if (r.value?.error_code==='weak_password') bad('请使用更强的密码。');
+    if (r.success) throw new Problem(503,'注册设置已变更，请刷新页面并检查邮箱。');
+    bad('注册未完成，请检查邮箱和密码。已有账号请直接登录。');
   }
   if (!r.success && !['user_already_exists','email_exists','user_not_found','email_already_confirmed'].includes(r.value?.error_code)) {
     if (r.value?.error_code==='weak_password') bad('请使用更强的密码。');
@@ -179,7 +193,7 @@ async function api(req,env,transport) {
   if (isAuth) {
     const rate=await env.AUTH_LIMIT.limit({key:req.headers.get('CF-Connecting-IP')||'local'});
     if (!rate.success) throw new Problem(429,'操作频繁，请稍后再试。');
-    return authenticate(action,await body(req),req,gateway(env,transport),pkce);
+    return authenticate(action,await body(req),req,gateway(env,transport),pkce,env.QZ_INSTANT_SIGNUP==='1');
   }
   const {token,marker}=getSession(req,AUTH);
   const expected=req.headers.get(TAB);
@@ -207,6 +221,11 @@ async function api(req,env,transport) {
 }
 export async function handle(req,env,transport=fetch) {
   if (!new URL(req.url).pathname.startsWith('/api/')) return env.ASSETS.fetch(req);
+  const response=await apiResponse(req,env,transport);
+  if (env.QZ_INSTANT_SIGNUP==='1') response.headers.set('X-Qingzhang-Instant','1');
+  return response;
+}
+async function apiResponse(req,env,transport) {
   try { return await api(req,env,transport); }
   catch (e) {
     if (e instanceof Problem && !(e.status>=500 && new URL(req.url).pathname==='/api/commit')) {

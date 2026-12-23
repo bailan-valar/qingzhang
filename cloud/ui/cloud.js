@@ -3,7 +3,7 @@
 // Loaded only by the Worker build. The session lives in an HttpOnly cookie.
 // The shared application calls these hooks after all deferred scripts have loaded.
 const QzCloud=(()=>{
- let epoch=0,revision=0,loadedAt='',started=false,session='',resetMarker='';
+ let epoch=0,revision=0,loadedAt='',started=false,session='',resetMarker='',instant=false;
  const sessions=typeof BroadcastChannel==='function'?new BroadcastChannel('qingzhang-session'):null;
  const cancelled=()=>new DOMException('会话已变更','AbortError');
  const authFields={
@@ -12,6 +12,10 @@ const QzCloud=(()=>{
   resend:['验证邮箱','重新发送验证邮件','输入注册邮箱，使用最新一封邮件中的链接完成验证。'],
   forgot:['忘记密码','发送重置邮件','输入注册邮箱，我们会向符合条件的账号发送重置链接。'],
   reset:['设置新密码','保存新密码','设置成功后，请使用新密码重新登录。']
+ };
+ const instantHints={
+  signup:'注册无需邮箱验证，提交后直接进入独立账本。请使用本人邮箱并妥善保存密码，找回密码邮件可能受限。',
+  forgot:'请输入注册邮箱。目前仅部分邮箱可以接收密码重置邮件。'
  };
 
  function clear(){
@@ -49,6 +53,7 @@ const QzCloud=(()=>{
   }
   const data=await response.json().catch(()=>null);
   if(generation!==epoch)throw cancelled();
+  instant=response.headers.get('X-Qingzhang-Instant')==='1';
   if(response.status===401&&protectedRoute){
    const message=expiredMessage||(db?'登录已过期，请重新登录。':'');
    clear();auth('login',message);throw cancelled();
@@ -66,7 +71,8 @@ const QzCloud=(()=>{
 
  // No email, password, or token is placed in a URL or retained in browser storage.
  function auth(action='login',message='',email='',error=false){
-  const [title,submitLabel,description]=authFields[action];
+  const [title,submitLabel,hint]=authFields[action];
+  const description=instant&&instantHints[action]||hint;
   const tabs=action==='login'||action==='signup';
   const newPassword=action==='signup'||action==='reset';
   const switchTo=(key,label)=>`<button type="button" data-auth="${key}" class="link">${label}</button>`;
@@ -85,7 +91,7 @@ const QzCloud=(()=>{
     ${newPassword?`<small>至少 10 个字符，最多 72 个 UTF-8 字节。</small>${password('confirmPassword','确认密码')}`:''}
     <div class="error" role="alert"></div>
     <button type="submit" class="primary">${submitLabel}</button>
-    <div class="qz-links">${action==='login'?switchTo('resend','重发验证邮件')+switchTo('forgot','忘记密码？'):switchTo('login','返回登录')+(action==='reset'?switchTo('forgot','重新申请链接'):'')}</div>
+    <div class="qz-links">${action==='login'?(instant?'':switchTo('resend','重发验证邮件'))+switchTo('forgot','忘记密码？'):switchTo('login','返回登录')+(action==='reset'?switchTo('forgot','重新申请链接'):'')}</div>
    </form>
   </section></main>`;
   const form=$('.qz-form'),fields=form.elements;
@@ -112,7 +118,7 @@ const QzCloud=(()=>{
    try{
     const result=await request(action,{email,password});
     if(!result.ok)throw Error('请求未完成，请稍后再试。');
-    if(action==='login'){
+    if(action==='login'||(action==='signup'&&result.signedIn===true)){
      session='';sessions?.postMessage('changed');
      form.reset();root.replaceChildren();
      await open();
@@ -120,7 +126,10 @@ const QzCloud=(()=>{
      resetMarker='';sessions?.postMessage('changed');
      auth('login','密码已更新，请使用新密码登录。');
     }else if(action==='forgot'){
-     auth('login','如果该邮箱已注册，请查收密码重置邮件。在此浏览器中打开最新链接。',email);
+     const eligible=instant?'如果该邮箱已注册且支持收信':'如果该邮箱已注册';
+     auth('login',eligible+'，请查收密码重置邮件。在此浏览器中打开最新链接。',email);
+    }else if(instant){
+     auth('login','未能自动登录，请使用邮箱和密码登录。',email);
     }else{
      auth('login','如果需要验证，请在此浏览器打开邮箱中最新的验证链接，完成后再登录。',email);
     }
@@ -202,14 +211,24 @@ const QzCloud=(()=>{
   const query=new URLSearchParams(location.search),fragment=new URLSearchParams(location.hash.slice(1));
   const status=query.get('auth'),codes=query.getAll('code');
   if(location.search||location.hash)history.replaceState(null,'',location.pathname);
-  // Supabase's default templates land at the project Site URL. Strip the
-  // query immediately, and pass only a single URL-safe code in a fragment.
-  if([query,fragment].some(p=>p.has('error')||p.has('error_code')||p.has('access_token')||p.has('refresh_token'))){
-   return auth('login','链接无效或已过期，请重新申请。','',true);
-  }
-  if(codes.length){
-   if(codes.length!==1||!/^[A-Za-z0-9_-]{24,256}$/.test(codes[0]))return auth('login','验证链接无效。','',true);
+  const invalid=[query,fragment].some(p=>p.has('error')||p.has('error_code')||p.has('access_token')||p.has('refresh_token'));
+  // Strip the Site URL query immediately and pass only one URL-safe code.
+  if(!invalid&&codes.length===1&&/^[A-Za-z0-9_-]{24,256}$/.test(codes[0])){
    return location.replace('/confirm#code='+codes[0]);
+  }
+  // These callbacks skip open(). Ask for the public mode without ever
+  // sending the login/recovery cookies or reading an existing ledger.
+  if(invalid||codes.length||['reset','confirmed','invalid'].includes(status)){
+   const generation=epoch;
+   try{
+    const info=await fetch('/api/data',{headers:{'X-Qingzhang':'1'},credentials:'omit',
+     mode:'same-origin',cache:'no-store',redirect:'error',signal:AbortSignal.timeout(5000)});
+    if(generation!==epoch)return;
+    instant=info.headers.get('X-Qingzhang-Instant')==='1';
+   }catch{if(generation!==epoch)return}
+  }
+  if(invalid||codes.length||status==='invalid'){
+   return auth('login','链接无效或已过期，请重新申请。','',true);
   }
   if(status==='reset'){
    resetMarker=sessionStorage.getItem('qz-reset-marker');
@@ -219,7 +238,6 @@ const QzCloud=(()=>{
    return auth('reset');
   }
   if(status==='confirmed')return auth('login','邮箱已验证，请登录。');
-  if(status==='invalid')return auth('login','链接无效或已过期，请重新申请。','',true);
   return open();
  }
 

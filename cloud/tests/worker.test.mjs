@@ -122,6 +122,68 @@ function pkceFixture(...replies) {
   f.env.AUTH_EMAIL_MODE='pkce';
   return f;
 }
+function instantFixture(...replies) {
+  const f=pkceFixture(...replies);
+  f.env.QZ_INSTANT_SIGNUP='1';
+  return f;
+}
+test('instant signup signs in using only a Supabase session and clears old recovery state',async()=>{
+  const {request,calls}=instantFixture(session,{ledger:[]});
+  const first=await request('data');
+  assert.equal(first.status,401);
+  assert.equal(first.headers.get('X-Qingzhang-Instant'),'1');
+  const result=await request('signup',{...credentials,code_challenge:'client',redirect_to:origin});
+  checkCall(calls[0],'/auth/v1/signup',credentials);
+  assert.equal(result.status,200);
+  assert.deepEqual(result.data,{ok:true,signedIn:true});
+  assert.equal(result.cookies.length,3);
+  checkCookie(result,recovery,0);
+  checkCookie(result,pkce,0);
+  const Cookie=checkCookie(result,auth,3600);
+  const data=await request('data',undefined,{headers:{Cookie}});
+  assert.equal(data.status,200);
+  assert.deepEqual(data.data,{ledger:[]});
+  checkCall(calls[1],'/rest/v1/rpc/qz_data',{},bearer);
+});
+test('instant signup rejects anonymous or incomplete sessions and never opens an existing account',async()=>{
+  for(const [reply,status] of [
+    [{...session,user:{...session.user,is_anonymous:true}},502],
+    [{...session,user:{is_anonymous:false,email_confirmed_at:null}},502],
+    [{...session,access_token:'too-short'},502],
+    [{},503],
+    [Response.json({error_code:'user_already_exists'},{status:422}),400],
+    [Response.json({error_code:'weak_password'},{status:422}),400],
+    [Response.json({error_code:'signup_disabled'},{status:403}),400]
+  ]){
+    const {request,calls}=instantFixture(reply,{});
+    const res=await request('signup',credentials);
+    assert.equal(res.status,status);
+    assert.equal(res.data.signedIn,undefined);
+    assert.deepEqual(res.cookies,[]);
+    assert.ok(!calls.some(call=>call.url.includes('grant_type=password')));
+    if(reply.user && (!reply.user.email_confirmed_at || reply.user.is_anonymous))
+      checkCall(calls[1],'/auth/v1/logout?scope=local',{},bearer);
+  }
+});
+test('instant signup keeps recovery verification and disables signup mail resends',async()=>{
+  const {request,calls}=instantFixture({});
+  assert.equal((await request('resend',credentials)).status,400);
+  assert.equal((await request('reset',credentials)).status,400);
+  assert.equal((await request('signup',{...credentials,password:'short'})).status,400);
+  assert.equal(calls.length,0);
+  const response=await request('forgot',credentials);
+  checkFlow(response,calls[0],'recover',{email:credentials.email});
+});
+test('a client cannot enable instant signup by sending its own header or payload',async()=>{
+  const {request,calls}=pkceFixture(session,{});
+  const res=await request('signup',{...credentials,QZ_INSTANT_SIGNUP:'1'},{
+    headers:{'X-Qingzhang-Instant':'1'}
+  });
+  assert.equal(res.status,503);
+  assert.equal(res.headers.get('X-Qingzhang-Instant'),null);
+  assert.deepEqual(res.cookies,[]);
+  checkCall(calls[1],'/auth/v1/logout?scope=local',{},bearer);
+});
 function checkFlow(result, call, endpoint, expected) {
   assert.equal(result.status,200);
   assert.deepEqual(result.data,{ok:true});

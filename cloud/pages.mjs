@@ -28,6 +28,7 @@ function publicPair(url,key){
     typeof key==='string'&&/^sb_publishable_[A-Za-z0-9_-]{1,128}$/.test(key);
 }
 const {SUPABASE_URL:url,SUPABASE_PUBLISHABLE_KEY:key}=process.env;
+const instant=process.env.QZ_INSTANT_SIGNUP==='1'?'1':'0';
 if((url!==undefined||key!==undefined)&&!publicPair(url,key)){
   throw Error('仅接受一对有效的 Supabase 项目网址与 sb_publishable_ 公共标识。');
 }
@@ -60,8 +61,10 @@ function pagesAdapter(defaults){
       const runtime=env.SUPABASE_URL!==undefined||env.SUPABASE_PUBLISHABLE_KEY!==undefined;
       const {url,key}=runtime?{url:env.SUPABASE_URL,key:env.SUPABASE_PUBLISHABLE_KEY}:defaults;
       const configured=publicPair(url,key);
+      const mode=env.QZ_INSTANT_SIGNUP===undefined?defaults.QZ_INSTANT_SIGNUP:env.QZ_INSTANT_SIGNUP;
       return handle(request,{
         ASSETS:env.ASSETS, AUTH_EMAIL_MODE:'pkce',
+        QZ_INSTANT_SIGNUP:mode==='1'?'1':'0',
         AUTH_LIMIT:typeof env.AUTH_LIMIT?.limit==='function'?env.AUTH_LIMIT:localLimit,
         SUPABASE_URL:configured?url:undefined, SUPABASE_PUBLISHABLE_KEY:configured?key:undefined
       });
@@ -77,7 +80,7 @@ if(!source.endsWith(tail)||!source.includes('export async function handle(')||/\
 }
 const worker=source.slice(0,-tail.length).replace('export async function handle(','async function handle(')
   +'\n'+publicPair.toString()+'\n'+pagesAdapter.toString()
-  +'\nexport default pagesAdapter('+JSON.stringify({url,key})+');\n';
+  +'\nexport default pagesAdapter('+JSON.stringify({url,key,QZ_INSTANT_SIGNUP:instant})+');\n';
 await folder(staging,true);
 await folder(output,true);
 await checkFiles(output,[...assets,'_routes.json','_worker.js']);

@@ -76,6 +76,28 @@ test('Pages uses PKCE with public identifiers and gives the complete runtime pai
   assert.equal((await auth(worker,{...pair,SUPABASE_PUBLISHABLE_KEY:'sb_secret_forbidden'})).status,503);
   assert.deepEqual(calls,[pair,runtime].map(p=>[p.SUPABASE_URL+'/auth/v1/recover',p.SUPABASE_PUBLISHABLE_KEY,'s256']));
 });
+test('Pages enables instant signup only for an exact string 1, with runtime priority',async t=>{
+  const {build}=isolated(t);
+  async function check(worker,env,expected){
+    const request=new Request('https://test.example/api/data',{headers:{'X-Qingzhang':'1'}});
+    const response=await worker.fetch(request,env);
+    assert.equal(response.status,401);
+    assert.equal(response.headers.get('X-Qingzhang-Instant'),expected);
+  }
+  const standard=await load(build(pair));
+  await check(standard,{},null);
+  await check(standard,{QZ_INSTANT_SIGNUP:'1'},'1');
+  await check(await load(build({...pair,QZ_INSTANT_SIGNUP:'0'})),{},null);
+  const code=build({...pair,QZ_INSTANT_SIGNUP:'unrecognized_value'});
+  assert.doesNotMatch(code,/unrecognized_value/);
+  await check(await load(code),{},null);
+  const instant=await load(build({...pair,QZ_INSTANT_SIGNUP:'1'}));
+  await check(instant,{},'1');
+  await check(instant,runtime,'1');
+  for(const mode of ['0','true',' 1','',1,true,null]){
+    await check(instant,{QZ_INSTANT_SIGNUP:mode},null);
+  }
+});
 test('Pages rejects incomplete configuration, unrelated hosts, private and legacy keys',t=>{
   const {build}=isolated(t);
   for(const override of [
