@@ -150,7 +150,7 @@
         '<br>到期于 '+date(c.expires_at)+'</small></div><button class="danger" data-revoke="'+i+'">撤销</button></div>';
     }).join('');
     show('<h1>管理 ChatGPT 连接</h1>'+identity(email)+'<p class="message" role="status">'+escape(message)+'</p>'+
-      '<h2>已连接</h2>'+(rows||'<p>这个账号还没有连接 ChatGPT。</p>')+
+      '<h2>已连接</h2>'+(rows?'<p class="chat-start"><a href="https://chatgpt.com/" target="_blank" rel="noopener noreferrer">打开 ChatGPT 对话 ↗</a>输入 @ 并选择「青账」</p>'+rows:'<p>这个账号还没有连接 ChatGPT。</p>')+
       '<h2>如何连接青账</h2><ol><li>打开 <a href="https://chatgpt.com/plugins" target="_blank" rel="noopener noreferrer">ChatGPT 插件页</a>，点击「＋」，选择添加自定义 MCP 服务器。</li>'+
       '<li>名称填「青账」，复制下方地址作为服务器网址。认证选 OAuth 动态注册，无需手填密钥。</li>'+
       '<li>阅读风险提示，创建插件并检查工具。登录青账后，核对邮箱与权限，再决定是否授权。</li></ol>'+

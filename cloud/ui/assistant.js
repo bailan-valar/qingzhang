@@ -2,6 +2,70 @@
 
 let assistance = null;
 
+// Opening the launcher only checks the signed-in user's plugin status. Never
+// put ledger content, filters, account identifiers or prompts in external URLs.
+async function openLedgerChat() {
+  if (!db || db.shareId) return;
+  const prompts = [
+    ['查账', '这个月收支各是多少？哪三笔花得最多？', 'pie'],
+    ['记账', '帮我记一笔支出，先查重并让我确认。', 'edit'],
+    ['核对', '找出三笔待核对的支付宝测试记录。', 'check']
+  ];
+  panel('AI 对话', `
+    <div class="chat-intro">
+      <div class="chat-brand">${icon('spark',22)}<strong>用 ChatGPT 问青账</strong></div>
+      <p class="chat-state" role="status">正在检查青账的连接状态…</p>
+      <div class="chat-links">
+        <a class="primary" href="https://chatgpt.com/" target="_blank" rel="noopener noreferrer">打开 ChatGPT ${icon('pay',16)}</a>
+        <a class="border" href="/plugin" target="_blank" rel="noopener noreferrer">管理连接</a>
+      </div>
+    </div>
+    <div class="chat-examples">
+      <h3>试试这样问</h3>
+      ${prompts.map(([label,text,symbol],i)=>`<button type="button" data-example="${i}" aria-label="复制${label}示例">
+        ${icon(symbol,19)}<span><b>${label}</b><span>${text}</span></span>${icon('copy',17)}
+      </button>`).join('')}
+      <p class="chat-copy" role="status">点一下示例即可复制。</p>
+    </div>
+    <p class="chat-privacy">${icon('lock',15)}<span>打开对话不会自动发送账单。ChatGPT 只能按授权范围访问青账。</span></p>
+  `, '', 'chat');
+  const form = $('#panel');
+  const hint = form.querySelector('.chat-state');
+  const setup = form.querySelector('a[href="/plugin"]');
+  const feedback = form.querySelector('.chat-copy');
+  form.querySelectorAll('[data-example]').forEach(button => {
+    button.addEventListener('click', async () => {
+      const [,text] = prompts[Number(button.dataset.example)];
+      try {
+        await navigator.clipboard.writeText(text);
+        feedback.textContent = '已复制，选择青账插件后粘贴到对话中。';
+      } catch {
+        const range = document.createRange();
+        range.selectNodeContents(button.querySelector('span span'));
+        const selection = window.getSelection();
+        selection.removeAllRanges();
+        selection.addRange(range);
+        feedback.textContent = '请手动复制选中的文字。';
+      }
+    });
+  });
+  try {
+    const {connections} = await QzCloud.request('plugin-session');
+    if (form !== $('#panel') || !dlg.open) return;
+    if (!Array.isArray(connections)) throw Error();
+    if (connections.length) {
+      hint.textContent = '青账已授权。在 ChatGPT 输入 @，选择「青账」后提问。';
+    } else {
+      hint.textContent = '还没连接。先添加并授权青账插件，再到 ChatGPT 输入 @ 选择「青账」。';
+      setup.textContent = '连接青账';
+      setup.className = 'primary';
+      form.querySelector('a[href="https://chatgpt.com/"]').className = 'border';
+    }
+  } catch {
+    hint.textContent = '暂时无法确认授权状态。首次使用请先打开「管理连接」。';
+  }
+}
+
 function aiBill(row, reason, selectable, checked = false, caution = '') {
   const title = row.party || row.product || row.kind;
   const info = [row.date, row.id + ' 号', row.kind, row.party && row.product].filter(Boolean).join(' · ');

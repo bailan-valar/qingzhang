@@ -415,6 +415,47 @@ async function run(){
     }
     await login(email,password);await emptyBook();
     await checkWidth();await capture('empty-mobile');
+    // Only mock the connection status. No prompts, account details or links
+    // are sent to ChatGPT by the browser during these checks.
+    let linkState = 'none';
+    const statusURL=origin+'/api/plugin-session';
+    await page.route(statusURL,async route=>{
+      assert.equal(route.request().method(),'GET');
+      assert.ok(route.request().headers()['x-qingzhang-session']);
+      if(linkState==='error')return route.fulfill({status:503,json:{}});
+      return route.fulfill({json:{connections:linkState==='linked'?[{scope:'ledger.read'}]:[]}});
+    });
+    const previousPeriod=await page.locator('[name=period]').inputValue();
+    for(const width of [320,390,550,551,680,681,1020,1021,1280]){
+      await page.setViewportSize({width,height:width===320?568:820});
+      await checkWidth();
+      const entry=page.getByRole('button',{name:'AI 对话',exact:true});
+      assert.equal(await entry.count(),1);
+      assert.ok(await entry.isVisible());
+      if(width===390||width===1280)await capture('chat-entry-'+width);
+      linkState=width===320?'none':width===550?'error':'linked';
+      await entry.click();
+      await msg(linkState==='none'?'还没连接':linkState==='error'?'暂时无法确认授权状态':'青账已授权');
+      const dialog=page.locator('dialog[open]');
+      const launch=dialog.locator('a[href="https://chatgpt.com/"]');
+      assert.equal(await launch.getAttribute('target'),'_blank');
+      assert.match(await launch.getAttribute('rel'),/noreferrer/);
+      assert.equal(await dialog.locator('a[href="/plugin"]').count(),1);
+      assert.equal(await dialog.getByRole('button',{name:/复制.*示例/}).count(),3);
+      assert.ok(await dialog.locator('.dbody').evaluate(d=>d.scrollWidth<=d.clientWidth));
+      if([320,390,1280].includes(width))await capture('chat-panel-'+width);
+      if(width===390){
+        await page.evaluate(()=>Object.defineProperty(navigator,'clipboard',{configurable:true,value:{writeText:async t=>{window.sample=t;}}}));
+        await click('复制查账示例');await msg('已复制');
+        assert.match(await page.evaluate(()=>window.sample),/^这个月收支/);
+        await page.evaluate(()=>{delete navigator.clipboard;delete window.sample;});
+      }
+      await page.keyboard.press('Escape');
+      await dialog.waitFor({state:'hidden'});
+      assert.equal(await page.locator('[name=period]').inputValue(),previousPeriod);
+    }
+    await page.unroute(statusURL);
+    await page.setViewportSize({width:390,height:844});
     assert.equal(await page.evaluate(()=>document.cookie), '');
     async function record(dupe=false){
       await page.locator('[data-go="new"]').first().click();

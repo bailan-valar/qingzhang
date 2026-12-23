@@ -198,6 +198,7 @@ try{
   connections=[connection];
   await goto('/plugin.html');
   await login(password);await visible('管理 ChatGPT 连接');
+  assert.equal(await find('.chat-start a[href="https://chatgpt.com/"]').count(),1);
   assert.equal(await find('.address textarea').inputValue(),'https://'+new URL(origin).host+'/mcp');
   assert.equal(await find('a[href="https://chatgpt.com/plugins"]').count(),1);
   await visible('读取账本、手动记账、填写核对意见');
@@ -209,6 +210,7 @@ try{
   assert.equal(count('/api/plugin-revoke'),0);
   await find('[data-revoke]').click();await find('#revoke').click();
   await visible('还没有连接');await visible('已撤销这项连接');
+  assert.equal(await find('.chat-start').count(),0);
   assert.deepEqual(calls.filter(c=>c.path==='/api/plugin-revoke'),[
     {path:'/api/plugin-revoke',body:{id:connection.id},session:marker}
   ]);

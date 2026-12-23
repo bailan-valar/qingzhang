@@ -78,6 +78,9 @@ form label {font-size:.91rem;display:grid;gap:8px}
 input:not([type=checkbox]) {width:100%;padding:11px 12px;font-size:1rem;height:46px}
 form button.primary {min-height:46px}
 .connection {border-top:1px solid var(--edge);padding:14px 0}
+.chat-start {display:flex;align-items:center;flex-wrap:wrap;gap:10px;margin:12px 0;font-size:.85rem}
+.chat-start a {background:var(--green);border-radius:10px;padding:10px 15px;color:white;font-weight:600;text-decoration:none}
+.chat-start a:hover {background:#076654}
 .connection p {font-size:.86rem;margin:5px 0}
 .connection button {padding-inline:11px}
 .confirm {margin-top:12px;padding:14px;border:1px solid #edd4d1;border-radius:14px;background:#fffafa}

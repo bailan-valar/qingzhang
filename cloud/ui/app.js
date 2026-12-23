@@ -85,6 +85,7 @@ function draw(){
   <button class="profile" data-go="nav:db"><span class="avatar">${icon('wallet',20)}</span><span><strong>独立云账本</strong><small>云端版本 ${db.revision}</small></span>${icon('gear',17)}</button></div>
  </aside><div class="shade" data-go="menu"></div>
  <main><header class="${view==='wallet'?'accHeader ':''}${finance?'financeHeader':''}"><div class="title"><span class="menu">${ib('menu','菜单','menu',23)}</span><h1>${names[view]}</h1>${finance||view==='loans'?ib('hide',hiddenMoney?'显示金额':'隐藏金额',hiddenMoney?'hide':'eye'):''}</div>
+ ${db.shareId?'':'<button type="button" class="chat-open" data-go="chat" aria-haspopup="dialog" aria-controls="drawer">'+icon('spark',18)+'AI 对话</button>'}
  <div class="tools">${ib('refresh','刷新云端账本','sync')}
  ${finance?`<div class="period">${icon('cal',17)}${select('period',view==='rows'?[['all','全部年份'],...periods()]:periods(),view==='rows'&&filters.allYears?'all':span,'选择统计周期')}</div>`:''}
  ${view==='categories'?btn('ctNew','新增一级分类','primary','add'):view==='loans'?btn('crossNew','账户转账','primary','swap'):view==='wallet'?btn('accEdit','新增账户','primary','add'):view==='check'?btn('begin','逐笔核对','primary','check'):view==='db'?btn('snapshot','导出备份','primary','file'):btn('new','记一笔','primary','add')}</div></header>
@@ -522,6 +523,7 @@ async function act(command){
  if(dlg.open&&k!=='saveNext'&&k!=='editBack'&&!exitOk())return;
  if(k!=='saveNext'&&k!=='editBack')dirty=false;
  switch(k){
+ case 'chat':if(!db.shareId)openLedgerChat();break;
  case 'logout':await QzCloud.logout();break;
  case 'nav':navigate(v);break;
  case 'switchBook':switchBook(v);break;

@@ -1,4 +1,71 @@
 /* Independent build only. Use the local landscape and type palette. */
+.chat-open {
+ margin-left:auto;
+ height:40px;
+ padding:0 15px;
+ gap:7px;
+ background:#e6f6f0;
+ color:#086757;
+ border:1px solid #bde5d9;
+ border-radius:10px;
+ font-weight:600;
+}
+.chat-open:hover {background:#d6f1e6;color:#05584b}
+dialog:has([data-purpose="chat"]) {
+ width:min(470px,calc(100vw - 28px));
+ height:fit-content;
+ max-height:calc(100dvh - 32px);
+ border-radius:21px;
+ margin:auto;
+ box-shadow:0 24px 80px #0a3c3233;
+}
+#panel[data-purpose="chat"] {height:auto;max-height:inherit}
+[data-purpose="chat"] .dtop {padding:15px 22px}
+[data-purpose="chat"] .dbody {padding:20px 22px 22px;flex:0 1 auto;overscroll-behavior:contain}
+.chat-intro {background:#ecf8f3;border-radius:15px;padding:18px;color:#125446}
+.chat-brand,.chat-links,.chat-privacy {display:flex;align-items:center;gap:10px}
+.chat-brand {font-size:1.05rem}
+.chat-state,.chat-examples button,.chat-copy,.chat-privacy {
+ color:#526b65;line-height:1.6;font-size:.87rem;
+}
+.chat-state {margin:9px 0 15px;color:#38635b}
+.chat-links a {flex:auto;font-size:.86rem;padding:0 10px}
+.chat-links .border {border-color:#c7e0d7;color:#176553}
+.chat-examples h3 {font-size:.97rem;margin:22px 0 5px}
+.chat-examples button {
+ text-align:left;white-space:normal;gap:12px;width:100%;padding:11px 4px;
+ border-bottom:1px solid var(--border);justify-content:flex-start;
+}
+.chat-examples button:hover {background:#f6faf8}
+.chat-examples button>span {flex:1;min-width:0}
+.chat-examples b {color:var(--ink);display:block;margin-bottom:2px}
+.chat-examples svg {color:#11816c;flex:none}
+.chat-copy,.chat-privacy {font-size:.8rem;margin-top:11px}
+.chat-copy {color:#067463}
+.chat-privacy {align-items:flex-start;gap:6px;color:#637973}
+.chat-privacy svg {flex:none;margin-top:3px}
+@media(max-width:440px) {
+ dialog:has([data-purpose="chat"]) {
+  width:100%;max-height:calc(100dvh - 12px);border-radius:20px 20px 0 0;margin:auto 0 0;
+ }
+ [data-purpose="chat"] .dbody {padding:14px 15px max(18px,env(safe-area-inset-bottom))}
+ .chat-intro {padding:14px}
+ .chat-links {gap:7px}
+ .chat-links a {padding:0 7px}
+ .chat-examples h3 {margin-top:16px}
+}
+@media(max-width:680px) {
+ main header:has(.chat-open) {flex-wrap:wrap;gap:10px}
+ .chat-open {padding-inline:12px;font-size:.86rem}
+ .chat-open + .tools {margin-left:auto}
+}
+@media(max-width:550px) {
+ main header:has(.chat-open) .tools {flex-basis:100%;gap:9px}
+ main header:has(.chat-open) .tools>.icon {display:inline-flex}
+ main header:has(.chat-open) .period {flex:1}
+ main header:has(.chat-open) .period select {width:100%;max-width:180px}
+ main header:has(.chat-open) .tools .primary {margin-left:auto}
+}
 .qz-auth {
  margin:0;
  min-height:100vh;
