@@ -1,0 +1,93 @@
+/* Independent build only. Use the local landscape and type palette. */
+.qz-auth {
+ margin:0;
+ min-height:100vh;
+ min-height:100dvh;
+ padding:clamp(20px,5vw,65px);
+ display:grid;
+ place-items:center;
+ background:radial-gradient(ellipse at 30% 8%,#e5f4ee,transparent 65%),#f5f8f7;
+}
+.qz-box {
+ display:grid;
+ grid-template-columns:1fr 1fr;
+ width:min(100%,872px);
+ min-height:514px;
+ border:1px solid #d9e8e2;
+ border-radius:25px;
+ box-shadow:0 24px 80px -25px #0c473522;
+ background:#fff;
+ overflow:hidden;
+}
+.qz-landscape {
+ background:linear-gradient(to bottom,#e2f5ed 0%,#e2f5ed00 36%) bottom center/100% 49% no-repeat,
+  url(art.svg) bottom right/100% 49% no-repeat,#e2f5ed;
+ color:#154a40;
+ padding:clamp(26px,4vw,50px);
+ min-height:442px;
+}
+.qz-mark,.qz-intro,.qz-links,.qz-tabs {display:flex;align-items:center;gap:11px}
+.qz-mark {font-size:1.5rem;font-weight:700;letter-spacing:.05em}
+.qz-intro {margin:52px 0 12px}
+.qz-intro strong {font-size:1.88rem;letter-spacing:-.03em}
+.qz-intro span {font-size:.77rem;color:#086757;background:#ffffffa6;padding:4px 9px;border-radius:7px}
+.qz-landscape p {font-size:.95rem;color:#3d665c;line-height:1.9}
+.qz-form {
+ align-self:center;
+ display:flex;
+ flex-direction:column;
+ min-width:0;
+ gap:19px;
+ padding:clamp(26px,4vw,50px);
+}
+.qz-form label {display:grid;gap:8px;font-weight:520;color:#405c57}
+.qz-form input {width:100%;height:46px;font-size:1rem;font-weight:400;color:var(--ink)}
+.qz-form input::placeholder {color:#8c9e9b}
+.qz-form .primary {height:46px;font-size:1rem}
+.qz-form :is(.error,.warn,.advice) {margin:0;line-height:1.6;overflow-wrap:anywhere}
+.qz-form .error:empty {display:none}
+.qz-form small {margin-top:-12px;line-height:1.6}
+.qz-tabs {border-bottom:1px solid var(--border);gap:30px;margin-bottom:5px}
+.qz-tabs button {padding:0 1px 14px;font-size:1.24rem;font-weight:570;color:#6c827d;border-bottom:3px solid transparent}
+.qz-tabs button[aria-pressed=true] {color:var(--green);border-color:var(--green)}
+.qz-links {justify-content:space-between}
+.qz-links button {min-height:30px;font-size:.85rem}
+.qz-account-note {margin-bottom:var(--gap)}
+.qz-user {padding:5px 9px 0;display:grid;grid-template-columns:minmax(0,1fr);justify-items:start;gap:9px;font-size:.85rem}
+.qz-user span {max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.qz-user .link {font-size:.83rem;min-height:26px}
+.qz-address {overflow-wrap:anywhere}
+.qz-summary>button {display:grid;justify-items:start;justify-content:start;gap:5px;margin:11px 0}
+.qz-summary>button span {color:#587470}
+.qz-summary strong {font-size:1.6rem}
+.tiles strong,.qz-summary strong {overflow-wrap:anywhere;white-space:normal}
+@media(max-width:760px) {
+ .qz-auth {padding:18px 13px}
+ .qz-box {grid-template-columns:minmax(0,1fr);max-width:445px;border-radius:20px;min-height:auto}
+ .qz-landscape {
+  min-height:0;
+  padding:23px 24px 20px;
+  background:linear-gradient(90deg,#e2f5ed 0%,#e2f5edec 41%,#e2f5ed49),url(art.svg) bottom right/100% 100% no-repeat,#e2f5ed;
+ }
+ .qz-mark {font-size:1.27rem;gap:9px}
+ .qz-mark img {width:32px}
+ .qz-intro {margin:17px 0 5px}
+ .qz-intro strong {font-size:1.17rem}
+ .qz-intro span {font-size:.72rem;padding:2px 7px}
+ .qz-landscape p {font-size:.824rem;line-height:1.64;color:#2a5149}
+ .qz-form {padding:24px;gap:15px}
+ .qz-tabs button {font-size:1.08rem;padding-bottom:10px}
+}
+@media(max-width:440px) {
+ header .tools:has(.period)>.icon {display:none}
+ .title>.icon {display:inline-flex}
+ header:has(.period) {flex-wrap:wrap;gap:10px}
+ header .tools {margin-left:auto}
+ header .tools .primary svg {display:none}
+ .period select {width:110px;padding-left:8px}
+}
+@media(max-width:360px) {
+ .qz-form {padding:20px}
+ .qz-landscape {padding:20px}
+ .qz-links button {font-size:.8rem}
+}

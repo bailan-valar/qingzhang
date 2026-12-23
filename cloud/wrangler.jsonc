@@ -1,0 +1,18 @@
+{
+  "$schema": "./node_modules/wrangler/config-schema.json",
+  "name": "qingzhang-private",
+  "main": "worker.mjs",
+  "compatibility_date": "2026-06-01",
+  "workers_dev": true,
+  "preview_urls": false,
+  "vars": { "AUTH_EMAIL_MODE": "pkce" },
+  "ratelimits": [
+    { "name": "AUTH_LIMIT", "namespace_id": "17652", "simple": { "limit": 12, "period": 60 } }
+  ],
+  "assets": {
+    "directory": "./dist",
+    "binding": "ASSETS",
+    "run_worker_first": ["/api/*"]
+  },
+  "observability": { "enabled": false }
+}

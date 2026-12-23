@@ -1,0 +1,22 @@
+{
+  "name": "qingzhang-cloud",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "node build.mjs",
+    "test": "npm run build && node --test tests/*.test.mjs",
+    "test:db": "node tests/pg.mjs",
+    "test:browser": "npm run build && node tests/browser.mjs && node tests/browser.mjs --pkce",
+    "test:all": "npm run check && npm run test:db && npm run test:browser",
+    "check": "npm test && wrangler deploy --dry-run",
+    "dev": "npm run build && wrangler dev",
+    "deploy": "npm test && wrangler deploy"
+  },
+  "engines": {
+    "node": ">=22.19.0"
+  },
+  "devDependencies": {
+    "playwright-core": "1.66.1",
+    "wrangler": "4.177.0"
+  }
+}
