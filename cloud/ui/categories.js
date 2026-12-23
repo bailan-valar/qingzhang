@@ -175,8 +175,8 @@ async function saveAssigned(data){
 }
 
 // A flat list of full paths keeps keyboard search usable at every depth.
-function categoryPicker(key,kind='',id='',oldText='',assisted=false){
- const optional=key==='categoryId'&&(!kind||assisted);
+function categoryPicker(key,kind='',id='',oldText='',assisted=false,review=false){
+ const optional=key==='categoryId'&&(!kind||assisted||review);
  let n=categoryNode(id);
  if(n&&kind&&n.kind!==kind)n=null;
  const legacy=optional&&!n&&oldText;
@@ -229,7 +229,7 @@ async function createFromPicker(group){
  try{
   const answer=await commitChange('category',{op:'create',kind,parentId,name});
   selected=before;dirty=true;
-  group.outerHTML=categoryPicker(field,group.dataset.kind,answer.id);
+  group.outerHTML=categoryPicker(field,group.dataset.kind,answer.id,'',false,form.dataset.purpose==='review');
   draw();toast('已新增分类。当前表单尚未提交。');
  }finally{form.inert=false;busy=false}
 }

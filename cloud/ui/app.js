@@ -192,12 +192,18 @@ function ledgerList(rows){
 function advantages(r){
  return r.purpose==='公司代报销'&&r.kind==='支出';
 }
+const editableReview=r=>!db.review.warning&&reviewModel.eligible(r);
 function reviewTable(arr){
- const can=r=>view==='check'&&!!r.review&&r.status==='待审核'&&!db.review.warning;
- return table(['','交易对象 / 事项','分组','原表行','核对状态','原单金额'],arr.map(r=>`<tr tabindex="0" data-go="card:${esc(primaryKey(r))}"><td class="tick">${can(r)?`<input type="checkbox" name="row" aria-label="选择 ${+r.id} 号" value="${+r.id}" ${selected.has(r.id)?'checked':''}>`:''}</td>
- <td><div class="subject"><div><strong>${esc(r.party||r.product||r.kind)}</strong><small>${r.date} · ${esc(r.product||r.account||r.source)}</small></div></div></td>
- <td class="truncate">${esc(pathText(r.review?.edit)||r.review?.edit?.company||r.review?.topic||r.source)}</td><td class="muted">${esc(r.batch)} · ${+r.row}</td><td>${badgeStatus(reviewState(r))}</td>
- <td class="num">${signed(r)}</td></tr>`).join(''),'review-table');
+ const check=view==='check',header=['','交易对象 / 事项','分组','原表行','核对状态','原单金额'];
+ if(check)header.push('操作');
+ return table(header,arr.map(r=>{
+  const key=esc(primaryKey(r)),can=check&&editableReview(r);
+  const edit=`<button class="rq-open" data-go="editReview:${key}" aria-label="编辑 ${+r.id} 号核对意见">${icon('edit',15)}编辑</button>`;
+  return `<tr tabindex="0" data-go="card:${key}"><td class="tick">${can?`<input type="checkbox" name="row" aria-label="选择 ${+r.id} 号" value="${+r.id}" ${selected.has(r.id)?'checked':''}>`:''}</td>
+  <td><div class="subject"><div><strong>${esc(r.party||r.product||r.kind)}</strong><small>${esc(r.date)} · ${esc(r.product||r.account||r.source)}</small></div></div></td>
+  <td class="truncate">${esc(pathText(r.review?.edit)||r.review?.edit?.company||r.review?.topic||r.source)}</td><td class="muted">${esc(r.batch)} · ${+r.row}</td><td>${badgeStatus(reviewState(r))}</td>
+  <td class="num">${signed(r)}</td>${check?`<td>${can?edit:btn('card:'+primaryKey(r),'查看','link')}</td>`:''}</tr>`;
+ }).join(''),check?'review-table rq-list':'review-table');
 }
 function queue(){
  const counts=reviewCounts(),state=filters.state??'待核对';counts['待查与标记']=(counts['已标记']||0)+(counts['待查']||0);
@@ -211,7 +217,7 @@ function queue(){
  return `<article class="content"><div class="cardtitle"><h2>支付宝核对单</h2>${tag('云端核对 · 未定稿','green')}</div>
  <div class="states">${['待核对',...(state==='待查与标记'?['待查与标记']:[]), '待查','已标记','已核对','已有草稿','其他初判','已排除',''].map(k=>tab('state:'+k,(k||'全部')+' '+(k?(counts[k]||0):db.reviewRows.length),state===k)).join('')}</div>
  <div class="filters">${search('搜索对方、日期、编号、商品')}${pick('group','全部分组',groupOpts)}${pick('party','交易对方',parties)}${pick('sort','最新优先',[['money','金额从大到小'],['group','按疑点分组']])}${btn('state:'+state,'重置','link')}</div>
- <div class="subbar selectline"><span>已选 ${selected.size} 笔</span>${btn('sel','选中筛选结果','link')}${selected.size?btn('clear','清空','link')+btn('batchReview','批量核对','action'):''}<span class="push">${!db.review.warning&&!selected.size&&rows.some(reviewModel.eligible)?'点开一笔账单，可用 AI 批量核对相似账单':'核对意见不改变入账状态'}</span></div>
+ <div class="subbar selectline"><span>已选 ${selected.size} 笔</span>${btn('sel','选中筛选结果','link')}${selected.size?btn('clear','清空','link')+btn('batchReview','批量核对','action'):''}<span class="push">核对意见不会直接入账</span></div>
  ${pages(rows,reviewTable)}</article>`;
 }
 function importsPage(){
@@ -266,35 +272,82 @@ function startCards(key){
  if(pos<0||!activeList.length)return toast('当前筛选没有记录');
  card();
 }
-function card(){
- const r=activeList[pos],n=r.review;
- let section=`<div class="dhero"><span>${esc(r.kind)} · ${esc(r.state)}</span><strong>${yuan(r.amount)}</strong><h3>${esc(r.party||r.product||r.source)}</h3>${badgeStatus(reviewState(r))}</div>`;
- if(!db.review.warning&&reviewModel.eligible(r))section+=`<button class="ai-start" data-go="aiStart">${icon('spark',20)}<b>AI 批量处理</b><span>${reviewModel.pending(r)?'查找相似账单':'仅以本笔为参考'}</span></button>`;
- section+=detailLines([['交易时间',r.date+' '+r.time],['商品说明',r.product],['收付款方式',r.account||'原表未列'],['来源',r.source+' · '+(r.scope==='test'?'测试库':'正式导入库')],['审核编号',`${r.id} 号 · ${r.batch} · 原表 ${r.row} 行`],['入账状态',r.status],['疑点分组',n?.topic],['分类意见',n?.summary||r.suggestion],['所属账本',bookOf(n?.edit)],['收支分类',pathText(n?.edit)],['报销公司',n?.edit?.company]]);
+function reviewDetails(r){
+ const n=r.review;
+ let section=detailLines([['交易时间',[r.date,r.time].filter(Boolean).join(' ')],['交易对象',r.party],['商品说明',r.product],['交易状态',r.state],['收付款方式',r.account||'原表未列'],['来源',r.source+' · '+(r.scope==='test'?'测试库':'正式导入库')],['审核编号',`${r.id} 号 · ${r.batch} · 原表 ${r.row} 行`],['入账状态',r.status],['疑点分组',n?.topic],['分类意见',n?.summary||r.suggestion],['所属账本',bookOf(n?.edit)],['收支分类',pathText(n?.edit)],['报销公司',n?.edit?.company]]);
  if(n?.advice)section+=`<div class="advice"><b>复核建议</b><p>${esc(n.advice)}</p></div>`;
  if(r.issues?.length)section+=`<details><summary>原始疑点 · ${r.issues.length} 项</summary>${r.issues.map(z=>`<p>${esc(z)}</p>`).join('')}</details>`;
  if(r.links?.length)section+=`<p>关联流水 ${r.links.map(id=>btn('related:'+r.scope+'-'+id,id+' 号','link')).join(' ')}</p>`;
  if(r.scope==='live'&&r.posted?.length)section+=r.posted.map(id=>btn('bill:'+id,'查看已入账流水 '+id,'related')).join('');
- const edit=!!n&&r.status==='待审核'&&!db.review.warning;
- if(edit)section+=opinionForm([r.id],n.edit);
- const prev=pos>0?btn('prev','上一笔','soft'):'',next=pos<activeList.length-1?btn('next','下一笔','border'):'';
- panel(`账单核对　${pos+1} / ${activeList.length}`,section,prev+next+(edit?submit('保存意见'):'')+(edit&&next?btn('saveNext','保存并继续','primary'):'')||btn('close','关闭','soft'),edit?'review':'card');
+ return section;
 }
-function opinionForm(ids,edit){
+function card(){
+ const r=activeList[pos];
+ if(editableReview(r))return singleReview(r);
+ const section=`<div class="dhero"><span>${esc(r.kind)} · ${esc(r.state)}</span><strong>${yuan(r.amount)}</strong><h3>${esc(r.party||r.product||r.source)}</h3>${badgeStatus(reviewState(r))}</div>`+reviewDetails(r);
+ const prev=pos>0?btn('prev','上一笔','soft'):'',next=pos<activeList.length-1?btn('next','下一笔','border'):'';
+ panel(`账单核对　${pos+1} / ${activeList.length}`,section,prev+next||btn('close','关闭','soft'),'card');
+}
+function reviewOptions(name,legend,options,value){
+ return `<fieldset class="rq-options"><legend>${legend}</legend><div>${options.map(([v,label,symbol])=>
+  `<label><input type="radio" name="${name}" value="${v}" ${value===v?'checked':''}><span>${symbol?icon(symbol,16):''}${label}</span></label>`
+ ).join('')}</div></fieldset>`;
+}
+function singleReview(r){
+ const n=r.review,edit=n.edit,hasNext=pos+1<activeList.length;
+ const purpose=edit?.purpose==='公司代报销'?edit.purpose:bookOf(edit);
+ const kind=isClassifiable(r)?r.kind:'';
+ // Keep an existing legacy override visible until the user explicitly changes it.
+ const direction=edit?.categoryId&&categoryNode(edit.categoryId)?.kind!==kind?'':kind;
+ const status=reviewOptions('status','核对状态',[['已核对','已核对','done'],['待查','待查','find'],['已标记','已标记','flag']],edit?.status);
+ const books=kind==='收入'&&!purpose?'':reviewOptions('purpose','所属账本',[['','不指定'],...BOOKS.map(b=>[b,b]),['公司代报销','公司代报销']],purpose);
+ const title=r.party||r.product||r.source;
+ const info=[r.date,r.time?.slice(0,5),r.account].filter(Boolean).join(' · ');
+ const product=r.product&&r.product!==title?r.product:'';
+ const body=`<section class="rq-transaction">
+   <div class="rq-line"><h3>${esc(title)}</h3><strong>${signed(r)}</strong></div>
+   ${product?`<p>${esc(product)}</p>`:''}
+   <p>${esc(info)}</p>
+   <div class="rq-line"><small>${esc(r.kind)} · ${+r.id} 号 · 测试库</small>${badgeStatus(reviewState(r))}</div>
+  </section>
+  <details class="rq-source"><summary>${icon('file',16)}<span>原单与复核建议</span><small>${esc(n.topic||'')}</small>${icon('down',15)}</summary>${reviewDetails(r)}</details>
+  <div class="fields rq-fields">
+   ${status}${books}
+   ${companyField('company',edit?.company||'',purpose==='公司代报销',false)}
+   ${categoryPicker('categoryId',direction,edit?.categoryId,edit?.category,false,true)}
+   ${field('说明（选填）',`<textarea name="note" rows="2" maxlength="500" placeholder="补充用途、项目或待查事项">${esc(edit?.note||'')}</textarea>`,true)}
+  </div>
+  <div class="rq-extras">${btn('aiStart','AI 批量处理','ai-start','spark')}${edit?btn('clearReview','清除本笔意见','link'):''}</div>`;
+ const next=hasNext?btn('saveNext','保存并继续','soft'):'';
+ const footer=`<small>仅保存意见，未入账</small>${next}${submit('保存本笔')}`;
+ panel('单笔核对',body,footer,'review');
+ const form=$('#panel');
+ form.dataset.key=primaryKey(r);
+ if(activeList.length>1){
+  form.querySelector('.dtop h2').insertAdjacentHTML('afterend',`<div class="rq-nav">
+   <button type="button" data-go="prev" aria-label="上一笔" title="上一笔" ${pos?'':'disabled'}>${icon('down',17)}</button>
+   <span>${pos+1} / ${activeList.length}</span>
+   <button type="button" data-go="next" aria-label="下一笔" title="下一笔" ${hasNext?'':'disabled'}>${icon('down',17)}</button></div>`);
+ }
+ form.querySelector('[type=submit]').title='保存本笔（Ctrl / ⌘ + Enter）';
+ form.querySelector('.dtop h2').tabIndex=-1;
+ form.querySelector('.dtop h2').focus({preventScroll:true});
+}
+function batchOpinionForm(ids){
  reviewFormIds=ids.slice();
- return `<h3 class="edithead">核对意见</h3><div class="fields">${field('核对状态',select('status',[['','请选择'],...['已核对','待查','已标记'],...(edit?['清除']:[])],edit?.status||'','核对状态'))}
- ${bookField('purpose',edit,true)}
- ${companyField('company',edit?.company||'',edit?.purpose==='公司代报销',false)}
- ${categoryPicker('categoryId','',edit?.categoryId,edit?.category)}
- ${field('说明',`<textarea rows="3" name="note" maxlength="500" placeholder="记录用途、项目或要查证的细节">${esc(edit?.note||'')}</textarea>`,true)}</div>
- <p class="hint">保存至云端核对单，保留对话原文。核对意见不会直接入账。</p>${ids.length===1&&activeList.length>1?'<p class="hint">Ctrl + ↓ 切换到下一笔</p>':''}`;
+ return `<h3 class="edithead">核对意见</h3><div class="fields">${field('核对状态',select('status',[['','请选择'],'已核对','待查','已标记'],'','核对状态'))}
+ ${bookField('purpose',null,true)}
+ ${companyField('company','',false,false)}
+ ${categoryPicker('categoryId')}
+ ${field('说明',`<textarea rows="3" name="note" maxlength="500" placeholder="记录用途、项目或要查证的细节"></textarea>`,true)}</div>
+ <p class="hint">保存至云端核对单，保留对话原文。核对意见不会直接入账。</p>`;
 }
 function batchReview(){
  const arr=[...selected],prior=arr.filter(id=>db.review.notes[id].edit).length;
  if(!arr.length)return toast('请先选择账单');
  panel('批量核对',`<p>向选中的 <b>${arr.length}</b> 笔记录填写同一条意见。</p>
  <details><summary>查看所选账单</summary>${arr.map(id=>{const r=db.catalog.get('test-'+id);return `<p>${esc(r.date)} · ${esc(id)} 号 · ${esc(r.party||r.product)} · ${yuan(r.amount)}</p>`}).join('')}</details>
- ${prior?`<div class="warn">将替换 ${prior} 笔已有核对意见。原对话答复保留。</div>`:''}`+opinionForm(arr,null),btn('close','取消','border')+submit('保存 '+arr.length+' 笔意见'),'bulk');
+ ${prior?`<div class="warn">将替换 ${prior} 笔已有核对意见。原对话答复保留。</div>`:''}`+batchOpinionForm(arr),btn('close','取消','border')+submit('保存 '+arr.length+' 笔意见'),'bulk');
 }
 function manual(kind='支出',id='',snap={}){
  if(snap['转账性质']||kind==='账户转账')return transferForm(snap);
@@ -372,9 +425,18 @@ async function commitChange(path,payload){
   throw Error('已保存，请重新读取账本。');
  }
 }
-async function doSubmit(form,next=false){
+async function doSubmit(form,next=false,clearReview=false){
  if(busy)return;
- const data=Object.fromEntries(new FormData(form)),typ=form.dataset.purpose;
+ const typ=form.dataset.purpose;
+ const data=clearReview&&typ==='review'?{status:'清除'}:Object.fromEntries(new FormData(form));
+ if(typ==='review'&&!data.status){
+  const group=form.querySelector('.rq-options');
+  group.setAttribute('aria-invalid','true');
+  group.querySelector('legend').textContent='请选择核对状态';
+  group.querySelector('input').focus();
+  group.scrollIntoView({block:'nearest'});
+  return;
+ }
  if(typ==='assist')return previewAssistance(form,data);
  busy=true;
  form.setAttribute('aria-busy','true');
@@ -415,13 +477,21 @@ async function doSubmit(form,next=false){
    if(data.categoryId&&data.purpose&&data.status!=='清除'&&categoryNode(data.categoryId)?.kind==='收入')throw Error('收入分类不能选择支出账本或公司代报销。');
    toBookPayload(data);
    if(data.status!=='清除'&&data.category?.length>80)throw Error('分类最多 80 个字');
-   const changes=reviewFormIds.map(id=>({id,...data}));
+   const row=activeList[pos];
+   if(typ==='review'&&(!editableReview(row)||form.dataset.key!==primaryKey(row)))throw Error('账单已更新，请重新打开该笔记录。');
+   const changes=typ==='review'?[{id:row.id,...data}]:reviewFormIds.map(id=>({id,...data}));
    const nextId=next&&activeList[pos+1]?primaryKey(activeList[pos+1]):null;
+   const keep=typ==='review'&&view==='check'?[...selected].filter(id=>id!==row.id):[];
    await commitChange('review',{changes});
    draw();
+   if(keep.length){
+    const visible=new Set(showRows.filter(editableReview).map(r=>r.id));
+    selected=new Set(keep.filter(id=>visible.has(id)));
+    stage();
+   }
    const target=nextId?activeList.findIndex(r=>primaryKey(r)===nextId):-1;
    if(target>=0){pos=target;card()}else dlg.close();
-   toast('核对意见已保存到云端，未入账');
+   toast(clearReview?'已清除本笔意见，原始记录保留':'核对意见已保存到云端，未入账');
   }
  }catch(e){errorMsg(e)}
  finally{
@@ -443,6 +513,11 @@ async function act(command){
  const [k,v,other]=command.split(':');
  if(busy)return;
  if(k.startsWith('ai'))return assistAction(k);
+ if(k==='clearReview'){
+  const form=$('#panel[data-purpose="review"]');
+  if(form&&confirm('清除本笔已保存的核对意见并放弃当前修改？原始记录和对话答复会保留。'))await doSubmit(form,false,true);
+  return;
+ }
  if(dlg.open&&k!=='saveNext'&&k!=='editBack'&&!exitOk())return;
  if(k!=='saveNext'&&k!=='editBack')dirty=false;
  switch(k){
@@ -480,7 +555,7 @@ async function act(command){
  case 'filter':navigate('rows',{[v]:other,kind:'净支出'});break;
  case 'review':navigate('check',{state:v==='待查'&&!reviewCounts()['待查']?'已标记':v});break;
  case 'state':filters={state:v};pageno=1;selected.clear();stage();break;
- case 'sel':selected=new Set(showRows.filter(r=>r.review&&r.status==='待审核'&&!db.review.warning).map(r=>r.id));stage();break;
+ case 'sel':selected=new Set(showRows.filter(editableReview).map(r=>r.id));stage();break;
  case 'clear':selected.clear();stage();break;
  case 'reset':filters={};pageno=1;selected.clear();draw();break;
  case 'export':exportBills();break;
@@ -493,7 +568,7 @@ async function act(command){
  case 'claimEdit':editCompany(v);break;
  case 'claimExport':exportClaims();break;
  case 'bill':bill(v);break;
- case 'card':startCards(v);break;
+ case 'editReview':case 'card':startCards(v);break;
  case 'related':{
   const r=db.catalog.get(v);
   if(!r)return toast('关联记录不在当前账本');
@@ -548,6 +623,11 @@ root.addEventListener('change',e=>{
  else if(t.matches('select')){if(t.name==='categoryId')delete filters.direct;filters[t.name]=t.value;pageno=1;selected.clear();stage()}
 });
 dlg.addEventListener('change',e=>{
+ if(e.target.name==='status'&&e.target.form?.dataset.purpose==='review'){
+  const group=e.target.closest('fieldset');
+  group.removeAttribute('aria-invalid');
+  group.querySelector('legend').textContent='核对状态';
+ }
  if(e.target.form?.dataset.purpose==='transfer')return changeTransfer(e.target);
  if(e.target.name==='ownerType')refreshOwnerFields(e.target.form);
  if(e.target.form?.dataset.purpose==='assist')assistChange(e.target);
@@ -571,7 +651,12 @@ dlg.addEventListener('close',()=>{dirty=false;pendingAction=null;assistance=null
 dlg.addEventListener('submit',e=>{e.preventDefault();doSubmit(e.target)});
 dlg.addEventListener('click',e=>{if(e.target===dlg&&e.clientX<dlg.getBoundingClientRect().left)act('close')});
 document.addEventListener('keydown',e=>{
- if(dlg.open&&e.ctrlKey&&e.key==='ArrowDown'&&['review','card'].includes($('#panel')?.dataset.purpose)){e.preventDefault();act('next')}
+ if(e.isComposing||e.defaultPrevented)return;
+ if(dlg.open&&(e.ctrlKey||e.metaKey)&&e.key==='Enter'&&$('#panel')?.dataset.purpose==='review'){
+  e.preventDefault();
+  if(!e.repeat&&!busy)$('#panel').requestSubmit();
+ }
+ else if(dlg.open&&e.ctrlKey&&e.key==='ArrowDown'&&pos<activeList.length-1&&['review','card'].includes($('#panel')?.dataset.purpose)){e.preventDefault();act('next')}
  else if(e.key==='Enter'&&e.target.matches('tr[data-go]'))act(e.target.dataset.go);
  else if(e.key==='Escape')document.body.classList.remove('open');
 });

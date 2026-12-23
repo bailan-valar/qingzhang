@@ -11,13 +11,17 @@ import {projectCategories} from '../domain/categories.mjs';
 
 const user='00000000-0000-4000-8000-000000000001';
 const user2='00000000-0000-4000-8000-000000000002';
+const reviewer='00000000-0000-4000-8000-000000000003';
 const email='reader@example.invalid', other='other@example.invalid';
+const reviewEmail='reviewer@example.invalid';
+const addressFor=id=>id===user?email:id===reviewer?reviewEmail:other;
 const password='local-Only-1223', secondPassword='replace-Test-1223';
 const json=(obj,status=200)=>Response.json(obj,{status});
 const assets=new URL('../dist/',import.meta.url);
 const allowed=readFileSync(new URL('_headers',assets),'utf8').trim().split('\n').slice(1);
 const resultDir=new URL('../test-results/',import.meta.url);
 const instant=process.argv.includes('--instant');
+const reviewOnly=process.env.QZ_REVIEW_ONLY==='1';
 const pkce=instant||process.argv.includes('--pkce');
 const env={
   QZ_INSTANT_SIGNUP:instant?'1':undefined,
@@ -50,7 +54,7 @@ function fakeLedger() {
   }
   function execute(owner,{action,payload}){
     const data=book(owner);
-    if(action==='data')return json({...projectCategories(data),accountEmail:owner===user?email:other});
+    if(action==='data')return json({...projectCategories(data),accountEmail:addressFor(owner)});
     if(payload.revision!==data.revision)return json({error:'账本已在其他页面更新，请刷新后再提交。'},409);
     const id='QZ-'+randomUUID();
     const day=new Date(Date.now()+8*3600000).toISOString().slice(0,10);
@@ -82,6 +86,7 @@ function fakeLedger() {
 
 function fakeAuth() {
   const states=new Map([[other,{password,id:user2,verified:true}]]);
+  states.set(reviewEmail,{password,id:reviewer,verified:true});
   const sessions=new Map(), mailbox=new Map();
   const {book,execute}=fakeLedger();
   const sendLink=(type,address,data)=>{
@@ -95,7 +100,7 @@ function fakeAuth() {
   const session=account=>{
     const token=randomUUID();
     sessions.set(token,account);
-    return json({access_token:token,expires_in:3600,user:{id:account.id,email:account.id===user?email:other,
+    return json({access_token:token,expires_in:3600,user:{id:account.id,email:addressFor(account.id),
       email_confirmed_at:new Date().toISOString(),is_anonymous:false}});
   };
   const transport=async (url,opts)=>{
@@ -155,6 +160,21 @@ function fakeAuth() {
   return {transport,mailbox,book};
 }
 
+// Synthetic, unposted items for a dedicated review account. Re-seed for each viewport.
+function seedReviews(data){
+  const batch='TEST-01',source='支付宝导入',scope='test';
+  data.imports=['模拟书店','模拟文具店','模拟早餐铺'].map((party,i)=>({
+    id:701+i,batch,source,scope,party,row:i+2,kind:'支出',state:'交易成功',status:'待审核',
+    date:'2020-06-0'+(3-i),time:'09:00:00',amount:[2580,650,990][i],account:'测试余额',
+    product:['阅读笔记本','签字笔','早餐套餐'][i],issues:['模拟记录，待确认用途']
+  }));
+  data.batches=[{id:batch,source,scope,date:'2020-06-04',total:3,added:3,ids:data.imports.map(r=>r.id)}];
+  data.review.notes=Object.fromEntries(data.imports.map(({id,row,date,amount})=>[id,{
+    batch,row,date,amount,stage:'初判',group:'T1',topic:'待确认用途',advice:'请核实账本和分类后填写核对意见。'
+  }]));
+  return data.imports;
+}
+
 async function run(){
   mkdirSync(resultDir,{recursive:true});
   const {transport,mailbox,book}=fakeAuth();
@@ -200,6 +220,146 @@ async function run(){
       await picker.locator('summary').click();
       await picker.getByRole('button',{name:label,exact:true}).click();
     }
+    async function reviewOne(width){
+      await context.clearCookies();
+      await page.setViewportSize({width,height:width===390?844:820});
+      const current=()=>book(reviewer);
+      const rows=seedReviews(current());
+      const requests=[];
+      const collect=request=>{
+        if(request.method()==='POST'&&request.url()===origin+'/api/review')requests.push(request.postDataJSON());
+      };
+      page.on('request',collect);
+      const panel=page.locator('#panel[data-purpose="review"]');
+      const note=panel.locator('[name="note"]');
+      const edit='button[data-go^="editReview:"]';
+      const rowButton=i=>page.locator('.review-table tr').filter({hasText:rows[i].party}).locator(edit);
+      async function checkLayout(){
+        await checkWidth();
+        const overflow=await page.locator('.tablewrap,dialog[open],dialog[open] :is(#panel,.dbody,.dfoot)').evaluateAll(
+          nodes=>nodes.filter(el=>el.clientWidth&&el.scrollWidth>el.clientWidth+1).map(el=>el.className||el.tagName)
+        );
+        assert.deepEqual(overflow,[],width+'px 核对页面横向溢出');
+      }
+      async function verifyEditor(i,status='',text=''){
+        await panel.getByText(rows[i].party,{exact:false}).first().waitFor();
+        await note.waitFor();
+        const states=await panel.locator('[name=status]').evaluateAll(nodes=>nodes.map(n=>[n.type,n.value,n.checked]));
+        assert.ok(states.every(([type])=>type==='radio'));
+        for(const value of ['已核对','待查','已标记'])assert.equal(states.filter(s=>s[1]===value).length,1);
+        assert.deepEqual(states.filter(s=>s[2]).map(s=>s[1]),status?[status]:[]);
+        assert.equal(await note.inputValue(),text);
+        await checkLayout();
+      }
+      async function fillReview(status,text){
+        const input=panel.locator('input[name=status][value="'+status+'"]');
+        const label=panel.locator('label').filter({has:input});
+        if(await label.count())await label.first().click();
+        else await input.check();
+        assert.ok(await input.isChecked());
+        await note.fill(text);
+      }
+      async function save(i,status,text,next=false){
+        const before=structuredClone(current()),count=requests.length;
+        await fillReview(status,text);
+        await panel.locator(next?'[data-go="saveNext"]':'[type=submit]').click();
+        if(next)await verifyEditor(i+1);
+        else await panel.waitFor({state:'hidden'});
+        assert.equal(requests.length,count+1);
+        const {revision,changes}=requests.at(-1);
+        assert.equal(revision,before.revision);
+        assert.deepEqual(changes.map(c=>[c.id,c.status,c.note]),[[rows[i].id,status,text]]);
+        assert.equal(current().revision,before.revision+1);
+        const {edit:saved}=current().review.notes[rows[i].id];
+        assert.equal(saved.status,status);
+        assert.equal(saved.note,text);
+        before.review.notes[rows[i].id].edit=saved;
+        assert.deepEqual(current().review.notes,before.review.notes);
+        assert.deepEqual(current().imports,before.imports);
+        assert.deepEqual(current().ledger,[]);
+      }
+      async function cancel(discard){
+        let question;
+        const handle=async dialog=>{
+          question=dialog.message();
+          if(discard)await dialog.accept();else await dialog.dismiss();
+        };
+        page.on('dialog',handle);
+        try{await panel.locator('[data-go=close]').last().click();}
+        finally{page.off('dialog',handle);}
+        assert.match(question,/放弃|未保存/);
+        await panel.waitFor({state:discard?'hidden':'visible'});
+      }
+      async function openReview(){
+        await page.locator('main [data-go="nav:check"]').first().click();
+        await msg('支付宝核对单');
+      }
+      try{
+        await page.goto(origin);
+        await login(reviewEmail,password);
+        await openReview();
+        await rowButton(0).waitFor();
+        assert.equal(await page.locator(edit).count(),3);
+        await checkLayout();await capture('review-list-'+width);
+        // An existing batch selection must not become part of this single-row write.
+        const another=page.locator('input[name=row][value="703"]');
+        await another.click();
+        assert.ok(await another.isChecked());
+        await rowButton(0).click();
+        await verifyEditor(0);await capture('review-edit-'+width);
+        await panel.locator('[type=submit]').click();
+        await panel.getByText('请选择核对状态').waitFor();
+        assert.equal(requests.length,0);
+        await panel.locator('input[value="公司代报销"]').check();
+        await panel.locator('input[name=company]').fill('虚构公司');
+        await panel.locator('input[value="家庭共同开支"]').check();
+        assert.ok(await panel.locator('input[name=company]').isDisabled());
+        await panel.locator('.ct-picker summary').click();
+        await panel.locator('.ct-choices button').filter({hasText:'日用购物'}).first().click();
+        await panel.locator('[data-go=aiStart]').click();
+        await page.locator('[data-go=aiBack]').click();
+        assert.ok(await panel.locator('input[value="家庭共同开支"]').isChecked());
+        await save(0,'已核对','测试记录，已确认');
+        assert.equal(requests[0].changes[0].book,'家庭共同开支');
+        assert.ok(requests[0].changes[0].categoryId);
+        assert.ok(!requests[0].changes[0].company);
+        assert.ok(await another.isChecked());
+        await rowButton(1).click();
+        await verifyEditor(1);
+        await save(1,'待查','待核实模拟用途',true);
+        const beforeCancel=structuredClone(current());
+        await fillReview('已标记','这条草稿不会保存');
+        await cancel(false);
+        await verifyEditor(2,'已标记','这条草稿不会保存');
+        await cancel(true);
+        assert.equal(requests.length,2);
+        assert.deepEqual(current(),beforeCancel);
+        await page.reload();
+        await openReview();
+        await rowButton(2).click();await verifyEditor(2);
+        await panel.locator('[data-go=close]').last().click();
+        for(const [i,status,text] of [[0,'已核对','测试记录，已确认'],[1,'待查','待核实模拟用途']]){
+          await page.locator('.states [data-go="state:'+status+'"]').click();
+          await rowButton(i).click();await verifyEditor(i,status,text);
+          if(i===0){
+            assert.ok(await panel.locator('input[value="家庭共同开支"]').isChecked());
+            assert.match(await panel.locator('.ct-value-label').textContent(),/日用购物/);
+            page.once('dialog',dialog=>dialog.dismiss());
+            await panel.locator('[data-go=clearReview]').click();
+            await verifyEditor(i,status,text);
+          }
+          await panel.locator('[data-go=close]').last().click();
+        }
+        assert.equal(requests.length,2);
+        assert.deepEqual(current(),beforeCancel);
+        assert.deepEqual(errors,[]);
+        console.log(width+'px 单条核对通过，保存、继续、取消、回填均未改动其他核对单或新增流水。');
+      }finally{page.off('request',collect);}
+    }
+    async function testReviews(){
+      for(const width of [320,390,1280])await reviewOne(width);
+    }
+    if(reviewOnly)return await testReviews();
     async function verify(type){
       const pair=[...mailbox.entries()].filter(([,m])=>m.type===type).at(-1);
       assert.ok(pair);
@@ -342,6 +502,7 @@ async function run(){
     assert.deepEqual(errors,[]);
     assert.equal(book(user2).ledger.length,0);
     console.log('浏览器通过注册、独立账本、预览查重、账户归属、退款、改分类与移动账本、导出、跨标签注销、重置密码及双屏宽测试。');
+    await testReviews();
   }catch(e){
     if(page)console.error((await page.locator('body').innerText()).slice(0,700));
     throw e;
