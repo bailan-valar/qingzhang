@@ -1,62 +1,88 @@
-# 青账 · 独立云账本
+# 青账 · 独立部署与验收
 
-这个版本使用 Cloudflare Workers 托管网站和同源 API，使用 Supabase Auth 管理邮箱账户，通过 PostgreSQL 函数读写各自的账本。每位新用户从空账本开始。设备刷新页面或网页重新进入前台时重新读取，正在编辑的表单会保留。当前没有实时推送。
+青账由三部分组成。部署新站时，请在同一个 Supabase 项目中完成数据库和函数配置，再选择一种 Cloudflare 发布方式。
 
-本机正式账本仍由原项目的 ledger.py 管理。云端试用数据单独保存，当前没有自动合并、历史迁移、微信或支付宝文件导入、审核与 Obsidian 回写。确认记账后会持久保存，云端暂未提供更正和撤销。正式使用前请先用专门的测试账号验收。
+| 部分 | 文件 | 职责 |
+| --- | --- | --- |
+| Cloudflare Pages 或 Workers | [ui](ui)、[worker.mjs](worker.mjs) | 手机和桌面界面、同源 API、登录和会话检查 |
+| Supabase Edge Function | [domain](domain) 中的四个文件 | 运行服务端业务逻辑，校验记账、审核和批量变更 |
+| Supabase Auth 与 PostgreSQL | [数据库迁移](supabase/migrations) | 邮箱账户、身份和会话校验、按用户保存账本与变更历史 |
+
+新账号从空账本开始。私有站的界面与业务功能已一次性迁入这份代码。原站数据如需迁移，须另行授权、一次性导入并核验。两站不持续同步，云端未适配本机 `ledger.py`、SQLite 或 Obsidian。请勿将用户的原始数据、迁移文件或备份放入公开仓库。
 
 ## 使用方式
 
-1. 使用本人邮箱和密码注册。默认在最新的验证邮件中点击确认，再用同一邮箱登录。如果页面提示注册无需邮箱验证，注册成功后将直接进入空账本。
-2. 点击「记一笔」，选择类型、用途和实际账户，先预览，再确认。出现重复提醒时，先核对已有流水，确实是另一笔时才重新预览。
-3. 退款和报销回款从原支出进入。两者合计不能超过支出金额。转账和还款按一笔记录账户两端，垫付与回款不计个人收支。
-4. 在「数据管理」核实当前邮箱，按需导出 JSON。收支明细页可导出筛选后的 CSV。文件含敏感内容，应加密保管。JSON 是便于查看的副本，完整恢复还需要数据库备份。
-5. 用完后退出登录。当前会话最长 1 小时，过期后重新登录。忘记密码时，先在邮件页面确认，再于 10 分钟内提交新密码。
+- **记账与查账**　在「记一笔」选择类型、账本或用途及实际账户。预览后确认保存，遇到重复提醒先核对已有流水。账本总览、收支明细和分类统计可以切换个人、家庭或多个账本。
+- **账户与借还**　在「账户管理」设置别名、分组、基准日终余额、持有人及所属账本。按性质转账前先设置两端归属。跨账本选「收支」会生成一对关联的支出和收入，内部转账和借还本金不计收支。「借还明细」支持关联原借款分次还款。
+- **分类与账本**　在「分类管理」维护多级分类，在明细中批量调整分类或移动个人和家庭支出。关联退款跟随原支出。
+- **退款与报销**　从原单登记商户退款和报销回款，两者合计不能超过原支出。跨月退款冲减原消费月，账户按实际到账日变动。公司垫付和回款单列，「报销管理」按公司查看待报销款，支持批量调整公司。
+- **导入与核对**　「导入记录」查看已有微信、支付宝批次和审核详情。「核对中心」处理测试导入库中已有核对单的支付宝记录。可逐笔核对，也可用「AI 批量处理」按相似度、商户或分组筛选。浏览器本地匹配，人工确认后保存意见，不会自动入账。新账号没有导入记录，网页尚无文件上传入口。
+- **数据导出**　「数据管理」可导出当前版本的 JSON，含账户、分类、流水、导入记录、批次及核对意见。明细、账户、报销支持 CSV。导出文件未加密，完整恢复仍需数据库备份。
 
-## 首次部署
+保存后数据会留在云端。当前未提供任意更正或撤销流水。其他设备可手动刷新，页面回到前台时也会尝试读取新版本，编辑中的表单会保留。每次业务提交都会核对 `revision`。若出现版本冲突，请刷新并核对后重新操作。**保存结果未确认时，请先查明细，避免重复录入。**
 
-若使用源码压缩包，解压后保留同级的 cloud 和 sites 两个目录。以下命令在 cloud 目录运行。使用 Node.js 22.19 或更高版本和 npm。请勿在聊天、仓库或网页源码中填写密钥。
+## 部署前准备
 
-### 1. 建立独立数据库
-
-- 在 [Supabase 控制台](https://supabase.com/dashboard) 选择一个全新项目。确认所属组织、项目区域和计划费用。不要套用到已有生产项目。
-- 在 SQL Editor 只运行一次 [001_ledger.sql](supabase/migrations/001_ledger.sql)。脚本使用事务，创建 qz_private、qz_rpc 和三个可供登录用户调用的函数。不要在云端运行 tests 下的任何脚本。
-- 确保 Data API 可使用 public 模式，qz_private 和 qz_rpc 均不加入暴露的模式列表。不要授权 anon 或 authenticated 直接操作账表。每个接口验证邮箱与有效会话，并以 auth.uid() 识别当前用户。不能从浏览器指定用户编号。
-- 在 Authentication 启用 Email、允许新账号注册、启用 Confirm email，关闭匿名登录。建议把最低密码长度配置为 10，与页面一致。
-- 在项目设置找到项目 URL 和以 sb_publishable_ 开头的 Publishable key。Worker 只接受这类密钥与标准 HTTPS 项目域名。不要使用 service_role、sb_secret_ 或数据库密码。
-
-### 2. 验证和发布网站
+保留完整的 `cloud/` 目录。以下命令都在该目录运行，使用 Node.js 22.19 或更新版本及 npm。请先用独立测试项目验收。
 
 ```powershell
 npm.cmd ci
 npm.cmd run check
 ```
 
-以下两种方式任选一种。首次部署后请继续完成第 3 步，再验收注册和找回密码。
+[构建脚本](build.mjs)从 `ui/` 复制指定的 26 个静态文件到 `dist/`，包括 `_headers` 和邮件回调页面。检查命令还会运行单元测试和 Wrangler 发布预检，不会发布网站。不要把整个源码目录或数据库文件上传为静态资源。
+
+### 1. 安装或升级数据库
+
+在 [Supabase 控制台](https://supabase.com/dashboard)核对项目，在 SQL Editor 中逐个执行完整脚本。每个脚本只安装一次。
+
+| 项目当前状态 | 操作 |
+| --- | --- |
+| 全新项目 | 先执行 [001_ledger.sql](supabase/migrations/001_ledger.sql)，成功后执行 [002_workspace.sql](supabase/migrations/002_workspace.sql) |
+| 已安装 001 且尚未使用的旧站 | 暂停旧站写入，先备份，只执行 [002_workspace.sql](supabase/migrations/002_workspace.sql) |
+| 已安装 002 | 更新界面或业务函数时无须重跑上述脚本 |
+
+**002 会主动阻止有风险的升级。** 如果提示 `QZ_V1_PENDING`，请停止旧版预览和写入，等未过期的预览失效后再执行 002。如果提示 `QZ_V1_NOT_EMPTY`，说明 v1 已存在流水。请保留旧库，另行安排数据迁移与核验。不要为通过检查删除流水或跳过保护条件。002 成功后会撤销旧版业务函数的执行权限，请配套更新服务端和网站。
+
+- Data API 需可访问 `public` 模式。`qz_private` 和 `qz_rpc` 均不得列入公开模式，不给匿名或登录用户账表的直接访问权限。不要在云端运行 `tests/` 下的脚本。
+- 在 Authentication 开启 Email 登录、允许新用户注册、启用 Confirm email，关闭匿名登录。建议把最短密码长度设为 10。青账新密码至少 10 个字符，UTF-8 编码不超过 72 字节。
+
+### 2. 部署服务端业务函数
+
+1. 在同一项目的 Edge Functions 中创建函数，名称必须是 `qz-ledger`。
+2. 在控制台编辑器用 [index.ts](domain/index.ts) 替换默认入口，在入口同级分别新建 [workspace.mjs](domain/workspace.mjs)、[logic.mjs](domain/logic.mjs)、[categories.mjs](domain/categories.mjs)。逐个复制对应文件的完整内容，保留文件名和扩展名。四个文件放在同一层，不额外套一层 `domain/`。
+3. 启用 JWT 验证（`verify_jwt = true`），部署并核对函数名。更新业务规则时，将同一版本的四个文件一起重新部署。
+
+函数先用登录用户的令牌读取当前账本和会话，再在服务端验证业务规则。写入时只提交服务端计算的变更，数据库再次核对会话和版本，整批成功后更新版本。高权限写入使用 Supabase 函数运行环境提供的服务端凭据。**不要把服务端密钥、`service_role` 或数据库密码复制到 Cloudflare、浏览器或仓库。**
+
+### 3. 选择一种方式发布网站
+
+从同一 Supabase 项目取得 `SUPABASE_URL` 和 `SUPABASE_PUBLISHABLE_KEY`。前者使用标准 HTTPS 项目地址，项目代号为 20 个小写字母，末尾不加斜线。后者必须以 `sb_publishable_` 开头。Cloudflare 仅使用这两个公开标识连接 Supabase。
 
 #### Cloudflare Pages 直接上传
 
-1. 在本机 PowerShell 临时设置下面的两项公开参数。构建时仅将它们写入服务端的 `_worker.js`。也可以不设置这两项，在 Pages 项目的生产环境变量里同时配置后重新部署。运行时配置优先，缺一项会拒绝认证请求。
+1. 选择在构建时提供两个公开标识，或在 Pages 生产环境变量中同时配置并重新部署。运行时配置优先，缺少其中一项会拒绝连接。若选择运行时配置，请在没有这两个环境变量的新终端只执行最后一条构建命令。
 
-```powershell
-$env:SUPABASE_URL = Read-Host 'Supabase project URL'
-$env:SUPABASE_PUBLISHABLE_KEY = Read-Host 'Supabase publishable key'
-npm.cmd run build:pages
-```
+   ```powershell
+   $env:SUPABASE_URL = Read-Host 'Supabase project URL'
+   $env:SUPABASE_PUBLISHABLE_KEY = Read-Host 'Supabase publishable key'
+   npm.cmd run build:pages
+   ```
 
-2. 构建成功后，将 `.wrangler/pages-release/` 中的 15 个文件直接压缩到 ZIP 根目录。核对其中包括 `_worker.js`、`_routes.json` 和 `_headers`。请勿上传源码包、整个工作区或只有静态页面的 dist 目录。
-3. 在 Cloudflare 的 Workers 和 Pages 中创建 Pages 项目，选择[直接上传](https://developers.cloudflare.com/pages/get-started/direct-upload/)，上传 ZIP 后部署。更新时进入**同一项目**，选择创建新的生产部署，上传新包。GitHub 上的提交不会自动发布。Pages 直接上传项目无法直接切换到原生 Git 集成。
-4. 只让 `/api/*` 进入 Pages Functions。默认在同一运行实例内限制每个 IP 每 60 秒 12 次认证请求，重启或切换实例后计数独立。另有 Supabase Auth 自身的限制。API 请求会计入[现有 Workers 额度](https://developers.cloudflare.com/pages/functions/pricing/)。
+2. 将 `.wrangler/pages-release/` 内的 **28 个文件**压缩到 ZIP 根目录。核对 `index.html`、`_headers` 等 26 个静态文件以及 `_worker.js`、`_routes.json` 都在根目录。不要把外层目录一起压缩，也不要直接上传 `dist/`。
+3. 在 Cloudflare 的 Workers 和 Pages 中创建 Pages 项目，选择[直接上传](https://developers.cloudflare.com/pages/get-started/direct-upload/)，上传 ZIP 并发布。更新时进入同一项目，创建新的生产部署。仓库提交不会自动更新直接上传项目。
+4. `_routes.json` 仅让 `/api/*` 进入函数。默认认证限流为每个运行实例、每个 IP 每 60 秒最多 12 次，实例重启或切换后计数独立。Supabase Auth 另有限流。请留意 [Pages Functions 用量](https://developers.cloudflare.com/pages/functions/pricing/)。
 
 #### Cloudflare Workers 命令行发布
+
+先确认登录的账号，再核对 [wrangler.jsonc](wrangler.jsonc) 的 `name` 和 `AUTH_LIMIT` 的 `namespace_id`，避免覆盖已有站点或与其他服务共用计数。
 
 ```powershell
 npx.cmd wrangler login
 npx.cmd wrangler whoami
 ```
 
-首次发布前，检查 [wrangler.jsonc](wrangler.jsonc) 中 name 是否为账号内未使用的新名称，避免覆盖其他站点。检查 AUTH_LIMIT 的 namespace_id 是否与现有 Worker 共用计数。此处默认使用 workers.dev，不必先购买域名。
-
-以下操作会创建或更新公网 Worker。首次部署时，在配置完成之前，登录请求会被拒绝。逐项通过 Wrangler 提示输入值，URL 例如 https://项目代号.supabase.co ，末尾不加斜线。
+首次发布后按 Wrangler 提示逐项输入两个公开标识。配置完成前登录请求会被拒绝。后续更新沿用相同的 Worker 名称和配置，执行发布命令即可。
 
 ```powershell
 npm.cmd run deploy
@@ -64,33 +90,36 @@ npx.cmd wrangler secret put SUPABASE_URL
 npx.cmd wrangler secret put SUPABASE_PUBLISHABLE_KEY
 ```
 
-注册流程需要下一步的站点地址和邮件配置，完成后再向用户分发链接。后续更新网站使用相同名称及原有配置，不重复执行首次数据库迁移。
+### 4. 接通注册验证和找回密码
 
-### 3. 接通验证与重设邮件
-
-- 在 Authentication 的 URL Configuration 将 Site URL 设为发布得到的 HTTPS 根地址，不加结尾斜线。更换域名时也要修改它。
-- Pages 固定使用 PKCE，Workers 默认保留 [wrangler.jsonc](wrangler.jsonc) 中的 `AUTH_EMAIL_MODE=pkce`。两者均可使用 Supabase 默认邮件模板。请在发起注册或找回密码的同一浏览器打开最新一封邮件，尽快完成验证。短期验证凭据保留 10 分钟。首次回跳会带一次性授权码，避免记录含查询参数的原始网址。[PKCE 流程](https://supabase.com/docs/guides/auth/sessions/pkce-flow)
-- [Supabase 默认发信服务](https://supabase.com/docs/guides/auth/auth-smtp)仅可向项目团队邮箱发送。要让普通用户注册，请在 Supabase Auth 配置自有 SMTP 服务并验证发件域名，按提供方要求配置发件记录。不要把 SMTP 密码交给浏览器或 Worker。检查发送速率限制和费用。
-- 使用 Workers 命令行发布且已配置 SMTP 时，还可切换到自定义邮件。移除 wrangler.jsonc 中的 AUTH_EMAIL_MODE 变量，重新发布，并在 Email Templates 中将 Confirm signup 和 Reset password 分别替换为[注册邮件模板](supabase/templates/confirm-signup.html)和[找回密码模板](supabase/templates/reset-password.html)的 HTML 源码。两封邮件会指向 /confirm，用户按下确认按钮时才提交验证。禁用邮件链接追踪和改写。切换后需重发验证邮件。两种模式不要混用。
-- 如果需要本地连接专用 Supabase 测试项目，在本目录创建未跟踪的 .dev.vars 文件，分别填写 SUPABASE_URL 和 SUPABASE_PUBLISHABLE_KEY。使用 npm.cmd run dev 在本地打开。仅用测试项目和模拟账目，邮件链接会发往项目已配置的 Site URL。
+- 在 Supabase Authentication 的 URL Configuration 中，将 Site URL 设为实际发布站点的 HTTPS 根地址，末尾不加斜线。更换域名时同步更新。
+- Pages 固定使用 [PKCE](https://supabase.com/docs/guides/auth/sessions/pkce-flow)，Workers 默认配置 `AUTH_EMAIL_MODE=pkce`，两者可使用默认邮件模板。请在发起请求的同一浏览器中打开最新一封邮件，短期验证凭据保留 10 分钟。回跳地址可能含一次性授权码，请禁用链接追踪和改写，避免记录完整回跳地址。
+- [默认邮件服务](https://supabase.com/docs/guides/auth/auth-smtp)仅支持项目团队邮箱。团队外用户收取验证或密码重置邮件需要在 Supabase Auth 配置自有 SMTP，验证发件域名并检查发送限制。SMTP 密码只配置在发信服务端。
+- 使用 Workers 和自有 SMTP 时，也可选择自定义模板。移除 `wrangler.jsonc` 中的 `AUTH_EMAIL_MODE` 并重新发布，在 Email Templates 分别用[注册模板](supabase/templates/confirm-signup.html)和[重置密码模板](supabase/templates/reset-password.html)替换 Confirm signup 和 Reset password。用户在 `/confirm` 页面点击确认后才会验证。切换模式后重发邮件，避免混用两种模板。
 
 #### 临时免验证注册
 
-仅建议在试用期使用。关闭验证期间，任何人都可以用未被占用的邮箱注册，青账无法确认注册人是否拥有该邮箱。请核对邮箱拼写，妥善保存密码。找回密码仍需验证邮件，未配置外部 SMTP 时，团队外邮箱无法收到找回邮件。
+只建议短期试用。免验证期间无法证明注册人拥有所填邮箱，邮箱可能被他人抢注。请使用本人邮箱并妥善保存密码。找回密码仍依赖邮件，未配置外部 SMTP 时团队外用户无法收取。
 
-- 在 Supabase 的 Authentication → Sign In / Providers 中保留允许注册和 Email 登录，关闭 Confirm email。继续禁用匿名登录。按 [Supabase 配置说明](https://supabase.com/docs/guides/auth/general-configuration)，这会自动确认新账号。现有的数据库会话校验和账号隔离保持不变。
-- Pages 直接上传时，在构建前运行 `$env:QZ_INSTANT_SIGNUP = '1'`，再执行 `npm.cmd run build:pages` 并发布新版本。也可在 Pages 的生产环境变量里将 `QZ_INSTANT_SIGNUP` 设置为字符串 `1` 后重新部署。运行时设置优先。Workers 命令行部署则在 wrangler.jsonc 的 vars 中配置同名字符串。仅服务端可启用此模式。
-- 开关切换时应一并更新站点和 Supabase。确认注册提示已变化，注册成功直接进入空账本，退出后可以凭原密码再次登录。注册不会触发邮件，密码重置继续使用原有验证流程。
-- 恢复验证时，在 Supabase 重新打开 Confirm email，把部署参数改成字符串 `0` 并重新发布。重新启用验证不会证明试用期已注册账号的邮箱归属。
+1. 在 Supabase 的 Authentication → Sign In / Providers 中允许注册和 Email 登录，关闭 Confirm email，保持禁用匿名登录。按[认证配置说明](https://supabase.com/docs/guides/auth/general-configuration)，新账号将自动确认。
+2. 同时更新站点开关。Pages 可在构建前设置 `$env:QZ_INSTANT_SIGNUP = '1'` 并重新构建上传，或在生产环境变量设置 `QZ_INSTANT_SIGNUP` 为字符串 `1` 后重新部署，运行时设置优先。Workers 在 `wrangler.jsonc` 的 `vars` 中配置同名字符串并发布。
+3. 确认注册页出现免验证提示，注册成功后直接进入独立空账本，退出后可用原密码登录。
+4. 恢复验证时，在 Supabase 打开 Confirm email，同时将站点开关改为字符串 `0` 并重新发布。恢复验证不会补验试用期已注册账号的邮箱归属。
 
-### 4. 上线验收
+### 5. 上线验收
 
-- 先用两个人工测试账号检查注册、验证、重发、登录、同设备切换、退出和找回密码。确认链接不能重复使用，用户 B 看不到用户 A 的数据。
-- 让账号 A 在手机添加一笔模拟垫付，电脑用同一账号刷新后登记部分退款和报销。在另一台设备尝试提交旧预览应被拦截。检查净额和待报销余额。
-- 在实际手机网络和电脑宽带下分别测试。确认备份计划和恢复演练。删除 Supabase Auth 用户会级联删除该用户的云账目，请先备份。
-- 公开运营前明确个人信息收集用途、账务保存期限、删除机制和联系渠道，并评估额外的防滥用措施。站点登录接口有频率限制，数据库权限和 Supabase Auth 的服务端设置也要分别核查。
+| 检查项 | 通过条件 |
+| --- | --- |
+| 认证 | 用两个测试账号检查注册、登录、找回密码及退出。验证模式还应检查重发、邮件确认和失效链接 |
+| 账本隔离 | 同一浏览器开两个标签页，退出并换号。旧页不能显示或提交前一账号的数据，新账号没有上一账号的流水 |
+| 服务端写入 | 设置测试账户，新增分类和模拟支出，刷新后可见。调整账本后，关联退款跟随，待报销款独立统计 |
+| 版本保护 | 两台设备登录同一测试账号。一端预览后，另一端先保存变更。旧版本提交被拒绝，刷新后能看到新数据 |
+| 核对与导出 | 仅在已有模拟核对单的隔离环境测试批量保存，确认未新增流水。核对 JSON、CSV 内容和账号归属 |
+| 备份与恢复 | 在隔离环境演练数据库恢复，确认数据、版本与账号对应正确。删除 Auth 用户会级联删除其账本、历史及归档，操作前先备份 |
 
-## 本地测试
+若能登录却无法读取账本，先检查两项 Cloudflare 参数是否指向同一项目，再核实 002 是否已安装、`qz-ledger` 是否部署完整以及用户 JWT 能否通过验证。请勿通过关闭验证或把高权限密钥放入网站来排错。
+
+## 本地测试与运维
 
 ```powershell
 npm.cmd run check
@@ -98,13 +127,8 @@ npm.cmd run test:db
 npm.cmd run test:browser
 ```
 
-第一条命令构建白名单文件、运行接口测试并检查 Worker 发布包，不上传。后两条命令要求本机 PATH 包含 initdb、pg_ctl、psql，浏览器测试还需要 Chrome 或 Edge，可用 QZ_CHROME 指定可执行文件。也可用 npm.cmd run test:all 顺序执行。
+也可运行 `npm.cmd run test:all` 顺序执行。数据库和浏览器测试要求 `PATH` 可找到 `initdb`、`pg_ctl`、`psql`。浏览器测试还需 Chrome 或 Edge，可用 `QZ_CHROME` 指定可执行文件。测试在系统临时目录创建独立 PostgreSQL 集群，使用模拟身份和邮件，覆盖自定义模板、PKCE 和免验证注册。截图输出到 `test-results/`。本地测试无法验证真实发信、线上函数配置或公网访问。
 
-测试程序在系统临时目录创建独立 PostgreSQL 集群并自动关停，仅监听回环地址。使用模拟的 Auth 和邮件传递以及真实的数据库函数。浏览器截图写入 test-results，不会进入发布包。
+如需连接专用 Supabase 测试项目，在未跟踪的 `.dev.vars` 中填写两项公开标识，运行 `npm.cmd run dev`。仅使用模拟账目，并留意邮件回跳使用项目配置的 Site URL。
 
-## 运维边界
-
-- 发布目录由 build.mjs 在 dist 下生成。不要将整个项目根目录、数据库、导出文件或配置文件作为静态站点上传。
-- 金额以整数分存储。预览票据有效 5 分钟，旧票据在账本变化时失效。已提交票据重复提交只会返回原编号。未提交预览在后续预览或提交时清理，闲置期间可能保留过期内容。
-- [Supabase 会话](https://supabase.com/docs/guides/auth/sessions)的令牌通过 HttpOnly、Secure、SameSite=Strict Cookie 传递。Worker 不保留刷新令牌。跨标签页使用独立的会话标识检测换号。明确注销时清理本地会话，并尝试撤销服务器会话。
-- 管理员应限制数据库、备份和服务控制台的访问权限。账号隔离不等于端到端加密。避免在日志中打印邮箱、令牌、密码或流水。
+会话使用 `HttpOnly`、`Secure`、`SameSite=Strict` Cookie，最长一小时，无刷新令牌续期。重设密码通过邮件验证后需在 10 分钟内完成。共用设备用完请退出。请限制管理账号、数据库、日志和备份的访问权限，不记录密码、令牌、邮箱或私人流水。对外开放前明确数据用途、保存期限、删除方式和联系渠道，并评估防滥用措施。

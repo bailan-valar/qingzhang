@@ -18,6 +18,8 @@ const session = {
   access_token:'mock_access_token_'.repeat(3), refresh_token:'never_in_output', expires_in:7200
 };
 const bearer = 'Bearer ' + session.access_token;
+const endpoint = '/functions/v1/qz-ledger';
+const mutations = ['manual','review','account','book','category','classify','company'];
 
 // Inject a queue of responses. Record calls for assertions outside the Worker's
 // error handler, including logout calls whose transport errors are ignored.
@@ -143,7 +145,7 @@ test('instant signup signs in using only a Supabase session and clears old recov
   const data=await request('data',undefined,{headers:{Cookie}});
   assert.equal(data.status,200);
   assert.deepEqual(data.data,{ledger:[]});
-  checkCall(calls[1],'/rest/v1/rpc/qz_data',{},bearer);
+  checkCall(calls[1],endpoint,{action:'data',payload:{}},bearer);
 });
 test('instant signup rejects anonymous or incomplete sessions and never opens an existing account',async()=>{
   for(const [reply,status] of [
@@ -341,9 +343,10 @@ test('failed login, anonymous and unverified accounts, and unusable sessions set
   }
 });
 
-test('data, preview and commit forward the session and only the contract RPC parameters', async () => {
-  const snapshot = {ledger:[]}, payload = {action:'manual',entry:{类型:'支出'}};
-  const {request,calls,limits} = fixture(session,snapshot,{ticket},{saved:true});
+test('data, preview and manual use the same function with a revision and the user session', async () => {
+  const snapshot = {ledger:[],revision:1}, payload = {revision:1,entry:{类型:'支出'}};
+  const saved = {ok:true,revision:2,id:'QZ-synthetic'};
+  const {request,calls,limits} = fixture(session,snapshot,{revision:1},saved);
   const login = await request('login',credentials);
   const headers = {Cookie:checkCookie(login,auth,3600)};
   const data = await request('data',undefined,{headers});
@@ -351,14 +354,15 @@ test('data, preview and commit forward the session and only the contract RPC par
   headers[tab] = data.headers.get(tab);
   assert.equal(headers[tab],headers.Cookie.split('=')[1].split('~')[0]);
   const preview = await request('preview',payload,{headers});
-  assert.deepEqual(preview.data,{ticket});
-  const commit = await request('commit',{ticket,payload},{headers});
-  assert.deepEqual(commit.data,{saved:true});
+  assert.deepEqual(preview.data,{revision:1});
+  const entry = {...payload,confirmDuplicate:false};
+  const commit = await request('manual',entry,{headers});
+  assert.deepEqual(commit.data,saved);
   assert.equal(preview.headers.get(tab),headers[tab]);
   assert.equal(commit.headers.get(tab),headers[tab]);
-  checkCall(calls[1],'/rest/v1/rpc/qz_data',{},bearer);
-  checkCall(calls[2],'/rest/v1/rpc/qz_preview',{payload},bearer);
-  checkCall(calls[3],'/rest/v1/rpc/qz_commit',{ticket},bearer);
+  checkCall(calls[1],endpoint,{action:'data',payload:{}},bearer);
+  checkCall(calls[2],endpoint,{action:'preview',payload},bearer);
+  checkCall(calls[3],endpoint,{action:'manual',payload:entry},bearer);
   assert.equal(limits.length,1);
 });
 
@@ -368,8 +372,8 @@ test('switching sessions blocks stale tabs from reading, writing or logging out 
   const data = await request('data',undefined,{headers:{Cookie:first}});
   const Cookie = checkCookie(await request('login',credentials),auth,3600);
   assert.notEqual(Cookie,first);
-  for (const action of ['data','preview','commit','logout']) {
-    const payload = action==='data' ? undefined : {ticket};
+  for (const action of ['data','preview',...mutations,'logout']) {
+    const payload = action==='data' ? undefined : {revision:1};
     const stale = await request(action,payload,{headers:{Cookie,[tab]:data.headers.get(tab)}});
     assert.equal(stale.status,401);
     assert.deepEqual(stale.cookies,[]);
@@ -394,11 +398,13 @@ test('only known same-origin routes and methods can reach the gateway', async ()
     assert.equal((await request('data',undefined,{headers:{...signedIn,...headers}})).status,403);
   }
   assert.equal((await request('data?token=unknown')).status,404);
-  assert.equal((await request('review',{})).status,404);
+  assert.equal((await request('review',{})).status,401);
   assert.equal((await request('login',undefined,{method:'GET'})).status,405);
   assert.equal((await request('data',{},{method:'POST'})).status,405);
   assert.equal((await request('data')).status,401);
-  assert.equal((await request('commit',{ticket:'invalid'},{headers:signedIn})).status,400);
+  for (const action of ['commit','stage','activate','status','proof']) {
+    assert.equal((await request(action,{ticket},{headers:signedIn})).status,404);
+  }
   assert.deepEqual(calls,[]);
   assert.deepEqual(limits,[]);
 });
@@ -435,6 +441,24 @@ test('invalid inputs, malformed JSON and excess UTF-8 bytes are rejected locally
   assert.deepEqual(calls,[]);
 });
 
+test('only batch operations accept larger payloads, with an upper size limit', async () => {
+  const large={revision:1,changes:[{note:'示例'.repeat(3000)}]};
+  for(const action of mutations){
+    const {request,calls}=fixture({ok:true,revision:2});
+    const result=await request(action,large,{headers:signedIn});
+    if(['review','classify','book','company'].includes(action)){
+      assert.equal(result.status,200);
+      checkCall(calls[0],endpoint,{action,payload:large},bearer);
+      const headers={...signedIn,'Content-Length':'2400001'};
+      assert.equal((await request(action,large,{headers})).status,413);
+      assert.equal(calls.length,1);
+    }else{
+      assert.equal(result.status,413);
+      assert.deepEqual(calls,[]);
+    }
+  }
+});
+
 test('signup counts Unicode characters for the minimum and UTF-8 bytes for the maximum', async () => {
   const {request,calls} = fixture({},{});
   assert.equal((await request('signup',{...credentials,password:'🍵'.repeat(9)})).status,400);
@@ -461,17 +485,30 @@ test('configuration errors fail closed and upstream details remain private', asy
   }
 });
 
-test('preview shows bounded business errors, uncertain commit warns against repeating', async () => {
+test('preview shows bounded validation errors and stale revisions require a refresh', async () => {
   const message = '需核对'.repeat(100);
-  const {request,calls} = fixture(Response.json({code:'P0001',message},{status:400}),new Error('offline'),
-    Response.json({message:'private detail'},{status:500}));
+  const {request} = fixture(Response.json({code:'validation',error:message},{status:400}),
+    Response.json({error:'private detail'},{status:409}));
   const preview = await request('preview',{},{headers:signedIn});
   assert.equal(preview.status,400);
   assert.equal(preview.data.error,message.slice(0,180));
-  for (let i=0; i<2; i++) {
-    const result = await request('commit',{ticket},{headers:signedIn});
-    assert.equal(result.status,502);
-    assert.match(result.data.error,/勿重复/);
-    assert.equal(calls.length,2+i);
+  const conflict=await request('book',{revision:1},{headers:signedIn});
+  assert.equal(conflict.status,409);
+  assert.match(conflict.data.error,/刷新/);
+  assert.doesNotMatch(conflict.data.error,/private detail/);
+});
+
+test('no mutation retries after uncertain writes or exposes upstream errors', async () => {
+  for(const action of mutations){
+    const {request,calls}=fixture(new Error('offline'),Response.json({error:'private detail'},{status:500}));
+    const payload={revision:1};
+    for(let i=0;i<2;i++){
+      const result = await request(action,payload,{headers:signedIn});
+      assert.equal(result.status,502);
+      assert.match(result.data.error,/勿重复/);
+      assert.doesNotMatch(result.data.error,/private detail/);
+      assert.equal(calls.length,i+1);
+      checkCall(calls[i],endpoint,{action,payload},bearer);
+    }
   }
 });

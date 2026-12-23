@@ -7,8 +7,7 @@ const root=fileURLToPath(new URL('.',import.meta.url));
 const dist=join(root,'dist');
 const staging=join(root,'.wrangler');
 const output=join(staging,'pages-release');
-const assets=['art.svg','logo.svg','style.css','accounts.css','app.js','data.js','accounts.js',
-  'cloud.css','cloud.js','confirm.html','confirm.js','_headers','index.html'];
+const assets=["accounts.css","accounts.js","app.js","art.svg","assistant.css","assistant.js","books.css","books.js","categories.css","categories.js","category-stats.css","category-stats.js","claims.css","claims.js","data.js","logo.svg","similarity.js","style.css","transfers.css","transfers.js","index.html","cloud.css","cloud.js","confirm.html","confirm.js","_headers"];
 
 async function folder(path,create=false) {
   if(create)await mkdir(path,{recursive:true});
@@ -87,4 +86,4 @@ await checkFiles(output,[...assets,'_routes.json','_worker.js']);
 for(const file of assets)await copyFile(join(dist,file),join(output,file));
 await writeFile(join(output,'_routes.json'),JSON.stringify({version:1,include:['/api/*'],exclude:[]})+'\n');
 await writeFile(join(output,'_worker.js'),worker);
-console.log('Pages 上传目录已生成，包含 13 个静态文件、API 路由和独立 Worker。');
+console.log('Pages 上传目录已生成，包含 '+assets.length+' 个静态文件、API 路由和独立 Worker。');

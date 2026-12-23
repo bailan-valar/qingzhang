@@ -1,9 +1,10 @@
 'use strict';
 
-// Loaded only by the Worker build. The session lives in an HttpOnly cookie.
-// The shared application calls these hooks after all deferred scripts have loaded.
+// Both cloud deployments use the same session facade. Login tokens stay in
+// HttpOnly cookies and every ledger write must match this tab's session.
 const QzCloud=(()=>{
- let epoch=0,revision=0,loadedAt='',started=false,session='',resetMarker='',instant=false;
+ let epoch=0,refreshId=0,started=false,session='',resetMarker='',instant=false;
+ let launchParams=new URLSearchParams();
  const sessions=typeof BroadcastChannel==='function'?new BroadcastChannel('qingzhang-session'):null;
  const cancelled=()=>new DOMException('会话已变更','AbortError');
  const authFields={
@@ -19,9 +20,21 @@ const QzCloud=(()=>{
  };
 
  function clear(){
-  epoch++;revision++;session='';resetMarker='';
-  dirty=false;unsaved=false;pendingAction=null;portfolio=null;editTarget=null;
-  db=null;loadedFile=null;transfer=null;returnTo=null;batch=null;
+  epoch++;refreshId++;session='';resetMarker='';
+  // Discard all projections, category indexes and detached draft forms, not
+  // just visible markup. Another account may have identical record IDs.
+  if(db){
+   launchParams=new URLSearchParams();
+   // An embedded browser may disallow history updates. Still clear all data.
+   if(location.search||location.hash){
+    try{history.replaceState(null,'',location.pathname)}catch{}
+   }
+  }
+  dirty=false;pendingAction=null;portfolio=null;editTarget=null;
+  db=null;batch=null;assistance=null;pos=0;
+  selectedBooks.clear();movingBills=[];multiSelecting=false;
+  indexedBook=null;catIndex=null;catKind='支出';catOpen=null;assignIds=[];
+  claimNames=[];claimIds=[];trend='支出';groupBy='category';hiddenMoney=false;
   selected.clear();activeList=[];showRows=[];reviewFormIds=[];filters={};span='';pageno=1;view='home';
   if(dlg.open)dlg.close();
   dlg.replaceChildren();root.replaceChildren();
@@ -29,36 +42,35 @@ const QzCloud=(()=>{
   $('#tip').hidden=true;$('#tip').textContent='';
   $('#toast').classList.remove('on');$('#toast').textContent='';
  }
- function accept(data){
-  bindData(data);
-  loadedAt=new Date().toLocaleString('zh-CN',{hour12:false,timeZone:'Asia/Shanghai'});
- }
  async function request(path,payload,expiredMessage){
   const generation=epoch;
-  const protectedRoute=['data','preview','commit','logout'].includes(path);
+  const protectedRoute=!Object.hasOwn(authFields,path);
+  const saving=protectedRoute&&payload&&path!=='preview'&&path!=='logout';
+  if(saving)refreshId++;
   const headers={'Content-Type':'application/json','X-Qingzhang':'1'};
   if(protectedRoute&&session)headers['X-Qingzhang-Session']=session;
   if(path==='reset'&&resetMarker)headers['X-Qingzhang-Session']=resetMarker;
-  if(!session&&['preview','commit'].includes(path))throw Error('请重新登录。');
+  if(protectedRoute&&path!=='data'&&!session)throw Error('请重新登录。');
   let response;
   try{
    response=await fetch('/api/'+path,{
     method:payload?'POST':'GET',headers,
     body:payload?JSON.stringify(payload):undefined,credentials:'same-origin',mode:'same-origin',
-    cache:'no-store',redirect:'error',signal:AbortSignal.timeout(30000)
+    cache:'no-store',redirect:'error',signal:AbortSignal.timeout(45000)
    });
   }catch{
    if(generation!==epoch)throw cancelled();
-   throw Error(path==='commit'?'未收到保存结果，请先刷新核对。请勿重新录入同一笔。':'连接中断，请检查网络后重试。');
+   throw Error(saving?'未收到保存结果，请先刷新核对。请勿重新录入同一笔。':'连接中断，请检查网络后重试。');
   }
   const data=await response.json().catch(()=>null);
   if(generation!==epoch)throw cancelled();
   instant=response.headers.get('X-Qingzhang-Instant')==='1';
-  if(response.status===401&&protectedRoute){
+  if((response.status===401||response.status===403)&&protectedRoute){
    const message=expiredMessage||(db?'登录已过期，请重新登录。':'');
    clear();auth('login',message);throw cancelled();
   }
-  if(!response.ok||!data)throw Error(data?.error||'服务暂不可用，请稍后重试。');
+  if(response.status===409)throw Error(data?.error||'另一台设备已修改账本，请刷新后再处理。');
+  if(!response.ok||!data)throw Error(data?.error||(saving?'保存结果未确认，请刷新核实。':'服务暂不可用，请稍后重试。'));
   if(path==='data'){
    const next=response.headers.get('X-Qingzhang-Session');
    if(!next||(session&&next!==session)){
@@ -162,8 +174,9 @@ const QzCloud=(()=>{
  async function open(){
   root.innerHTML='<div class="loading"><img src="logo.svg" alt="">正在读取云账本…</div>';
   try{
-   accept(await request('data'));
-   setDefault();draw();
+   await reloadData();
+   launchBoard(launchParams);
+   launchParams=new URLSearchParams();
   }catch(err){
    if(err.name!=='AbortError')retry(err.message,'retry');
   }
@@ -172,36 +185,27 @@ const QzCloud=(()=>{
   return db&&!document.hidden&&!busy&&!dlg.open&&!dirty&&
    !document.activeElement?.matches('input,textarea,select');
  }
- async function refresh(automatic=false){
+ async function refresh(){
   // Revalidate on foreground even while editing. Replace the view only when idle.
-  if(!db||busy||(!automatic&&(dlg.open||dirty)))return;
-  const version=++revision;
+  if(!db||busy)return;
+  const version=++refreshId;
   try{
-   const data=await request('data');
-   if(version!==revision||!idle())return;
-   accept(data);draw();
-   if(!automatic)toast('已读取最新云账本');
+   const data=await api('data');
+   if(version!==refreshId||!idle()||selected.size||multiSelecting||data.revision<=db.revision)return;
+   acceptData(data);draw();
   }catch(err){
    if(err.name!=='AbortError')toast('刷新失败，当前显示上次读取的账本。');
   }
  }
- async function afterCommit(){
-  revision++;
-  try{
-   accept(await request('data',undefined,'已保存，登录已过期。请重新登录查看，勿重复提交。'));
-   return true;
-  }catch(err){
-   if(err.name!=='AbortError'){
-    clear();retry('流水已保存，刷新失败。请重新读取，勿重复提交。','retry');
-   }
-   return false;
-  }
+ function savedButStale(){
+  clear();
+  retry('已保存到云端，未能刷新最新数据。请重新读取，不要重复提交。','retry');
  }
  async function start(){
   if(!started){
    started=true;
    document.title='青账 · 独立云账本';
-   document.addEventListener('visibilitychange',()=>{if(!document.hidden)refresh(true)});
+   document.addEventListener('visibilitychange',()=>{if(!document.hidden)refresh()});
    window.addEventListener('pagehide',()=>{clear()});
    window.addEventListener('pageshow',e=>{if(e.persisted)start()});
    if(sessions)sessions.onmessage=()=>{
@@ -238,54 +242,17 @@ const QzCloud=(()=>{
    return auth('reset');
   }
   if(status==='confirmed')return auth('login','邮箱已验证，请登录。');
+  // Only non-sensitive view and book selectors may survive sign-in.
+  launchParams=new URLSearchParams();
+  for(const key of ['view','book'])for(const value of query.getAll(key)){
+   if(/^[a-z,]{1,40}$/.test(value))launchParams.append(key,value);
+  }
   return open();
  }
 
- function duplicate(entry,reason){
-  panel('核对疑似重复',
-   `<p class="warn">${esc(reason)}</p>`+detailLines(Object.entries(entry).map(([k,v])=>[k,nameOf(v)]))+
-   '<p class="hint">请核对已有流水。如果确实是另一笔，重新预览后再确认记账。</p>',
-   btn('editBack','返回修改','border')+submit('确认另笔，重新预览'),'duplicate');
- }
- function firstEntry(){
-  return `<article class="cardStart"><h2>从第一笔流水开始</h2>
-   <p>这是你的独立云账本。确认提交的流水会保存在云端，试用期间的记录也会保留。账本与本机分开。</p>
-   <div class="actions">${btn('new','记第一笔','primary','add')}${btn('nav:db','数据管理','border','db')}</div></article>
-   <div class="bookChoices">
-    <button data-go="nav:wallet">${icon('wallet',24)}<b>账户明细</b><small>记账时填写支付或到账账户，之后可按账户核对每笔变动。</small></button>
-    <button data-go="nav:pie">${icon('pie',24)}<b>分类统计</b><small>按消费分类和支出用途查看净支出，退款冲减原消费月份。</small></button>
-    <button data-go="nav:brief">${icon('brief',24)}<b>报销管理</b><small>公司垫付单独统计。收到报销款后，从原单登记回款。</small></button>
-   </div>`;
- }
- function summary(rows){
-  const outstanding=sumRows(rows.filter(advantages),'outstanding');
-  return `<article class="progress qz-summary">
-   <div class="cardtitle"><h2>期间流水</h2>${btn('nav:rows',rows.length+' 笔','action')}</div>
-   <button data-go="nav:brief"><span>待报销</span><strong>${yuan(outstanding)}</strong></button>
-   <p class="hint">按垫付日期统计，已扣除退款和回款。</p>
-  </article>`;
- }
- function accountTop(list){
-  return `<div class="tiles"><article><span>账户数</span><strong>${list.length} 个</strong></article>
-   <article><span>期间流入</span><strong>${yuan(sumRows(list,'income'))}</strong></article>
-   <article><span>期间流出</span><strong>${yuan(sumRows(list,'out'))}</strong></article>
-   </div><p class="hint qz-account-note">转账和还款计入两端账户的流入与流出。这里只统计变动，尚未盘点账户余额。</p>`;
- }
  function identity(){
   const email=esc(db.accountEmail||'');
   return `<div class="qz-user"><span title="${email}">${email}</span>${view==='db'?'':btn('logout','退出登录','link')}</div>`;
  }
- function settings(){
-  return `<div class="datawide">
-   <article><div class="cardtitle"><h2>独立云账本</h2>${tag('试用版','green')}</div>
-   ${db.accountEmail?`<p class="qz-address">当前账号　${esc(db.accountEmail)}</p>`:''}
-   <p>本账号的 ${db.ledger.length} 笔流水保存在云端。网页回到前台时会尝试刷新，编辑时请先完成当前操作。</p>
-   <p>与本机 SQLite 账本和 Obsidian 分开。当前只支持手动记账，不会读取本机文件或导入历史流水。</p>
-   <small>最近读取于 ${esc(loadedAt)}（北京时间）</small></article>
-   <article><h2>导出账本副本</h2><p>JSON 副本包含本次读取到的全部云端流水及关联信息。收支明细页还可以导出筛选后的 CSV。导出的文件未经加密，请妥善保管。</p>
-   ${btn('snapshot','导出 JSON 副本','border','file')}</article>
-   <article><h2>统计口径</h2><p>净支出按原消费月扣减退款。转账与还款不计入收支。公司垫付及报销回款单独跟踪。账本结余不代表账户余额。</p></article>
-  </div>`;
- }
- return {start,request,refresh,logout,afterCommit,duplicate,firstEntry,summary,accountTop,settings,identity};
+ return {start,request,logout,savedButStale,identity};
 })();

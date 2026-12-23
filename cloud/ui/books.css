@@ -1,0 +1,72 @@
+.book-bar{display:flex;gap:12px;margin-bottom:var(--gap);font-variant-numeric:tabular-nums}
+.bk-choice{display:flex;border-radius:11px;min-width:0;align-items:center;color:#5b706e;gap:7px}
+.bk-name{display:flex;align-items:center;gap:8px;font-weight:520}
+.bk-choice:hover{background:#eff9f5}
+.bk-choice[aria-pressed=true]{color:var(--green)}
+.bk-compact{background:#eaf0ef;padding:4px;gap:3px;border-radius:12px;width:fit-content}
+.bk-compact .bk-choice{height:36px;padding:0 17px;border-radius:9px}
+.bk-compact .bk-choice[aria-pressed=true]{background:#fff;box-shadow:0 2px 6px #1f484317}
+.bk-choice[aria-pressed=true] .bk-name{font-weight:640}
+.bk-summary{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:var(--gap)}
+.bk-summary .bk-choice{display:grid;grid-template-columns:1fr auto;justify-content:flex-start;grid-template-areas:"name count" "amount amount";text-align:left;gap:10px;padding:19px var(--pad);border-radius:15px;border:1px solid var(--border);background:#fff}
+.bk-summary .bk-choice:hover{border-color:#8ecab7}
+.bk-summary .bk-choice[aria-pressed=true]{background:#e6f7ef;border-color:#5eb39f;box-shadow:0 0 0 1px #5eb39f33}
+.bk-summary .bk-name{grid-area:name;font-size:.92rem}
+.bk-summary small{grid-area:count;color:#6e8480;font-size:.77rem}
+.bk-amount{grid-area:amount;font-size:clamp(1.14rem,1.8vw,1.48rem);font-weight:620;color:var(--ink);white-space:normal;overflow-wrap:anywhere}
+.bk-summary [aria-pressed=true] .bk-amount{color:var(--green)}
+.bk-pair>div{display:flex;flex-direction:column;align-items:start;gap:6px;margin-left:clamp(14px,2vw,33px);padding-left:clamp(14px,2vw,33px);border-left:1px solid #215c4b2b}
+.bk-pair>div span{font-size:.84rem;color:#366559;font-weight:510}
+.bk-ledger{display:block;color:#68807c;font-weight:400;font-size:.75rem;margin-top:5px;text-overflow:ellipsis;overflow:hidden}
+.bk-protected{display:grid;place-items:center;width:32px;color:#79948d}
+@media(max-width:1120px){
+ .bk-summary .bk-choice{grid-template-areas:"name" "amount" "count";grid-template-columns:minmax(0,1fr);gap:6px}
+}
+@media(max-width:680px){
+ .book-bar{width:100%;gap:6px}
+ .bk-compact .bk-choice{padding:0 4px;flex:auto}
+ .bk-name{font-size:.83rem;gap:5px}
+ .bk-summary .bk-choice{padding:13px 9px;border-radius:11px}
+ .bk-summary .bk-name{font-size:clamp(.72rem,3.25vw,.88rem)}
+ .bk-summary .bk-name svg{display:none}
+ .bk-amount{font-size:clamp(.78rem,3.3vw,1.16rem);letter-spacing:-.03em}
+ .bk-summary small{font-size:.71rem}
+ .bk-pair>div{padding-left:12px;margin-left:12px}
+}
+@media(max-width:400px){.bk-compact .bk-name svg{display:none}.bk-summary .bk-choice{padding-inline:6px}}
+
+/* A check mark signals that the two expense books can be combined. */
+.bk-chooser,.bk-stats-header{display:flex;align-items:center;gap:12px;margin-bottom:var(--gap)}
+.bk-stats-header{justify-content:space-between;margin-bottom:16px}
+.bk-chooser .bk-compact,.bk-stats-header .stat-modes{margin-bottom:0}
+.bk-mode{min-width:80px;flex:none;height:38px;gap:6px;padding:0 14px;border-radius:10px;font-size:.86rem}
+.bk-mode[aria-pressed=true]{background:var(--green);color:#fff}
+.bk-check{display:grid;place-items:center;flex:none;width:16px;height:16px;border:1.4px solid #99aca8;border-radius:5px;background:#fff}
+.bk-choice[aria-pressed=true] .bk-check{color:white;border-color:var(--green);background:var(--green)}
+.bk-name .bk-check svg{display:block;stroke-width:2.8}
+.bk-chooser .bk-compact:has(.bk-check) .bk-name>svg{display:none}
+.bk-mode:focus-visible,.bk-choice:focus-visible{outline:2px solid var(--green);outline-offset:3px}
+@media(max-width:680px){
+ .bk-chooser,.bk-stats-header{gap:8px;margin-bottom:13px}
+ .bk-chooser .bk-compact{width:auto;flex:1;gap:2px}
+ .bk-compact .bk-name{font-size:clamp(.75rem,3.1vw,.83rem);gap:4px}
+ .bk-mode{min-width:66px;height:37px;padding:0 9px;font-size:.82rem;gap:4px}
+ .bk-summary .bk-choice{position:relative}
+ .bk-summary .bk-check{position:absolute;bottom:12px;right:8px;width:14px;height:14px}
+ .bk-summary .bk-name .bk-check svg,.bk-compact .bk-name .bk-check svg{display:block}
+ .bk-compact .bk-name>svg{display:none}
+ .bk-compact .bk-check{width:14px;height:14px;border-radius:4px}
+}
+@media(max-width:385px){
+ .bk-chooser .bk-mode{min-width:47px;padding:0 7px}
+ .bk-chooser .bk-mode svg{display:none}
+ .bk-compact .bk-choice{padding:0 2px}
+ .bk-summary .bk-check{right:5px;bottom:11px}
+ .bk-summary small{font-size:.66rem}
+}
+@media(max-width:335px){
+ .bk-chooser{flex-wrap:wrap;justify-content:flex-end;gap:5px}
+ .bk-chooser .bk-compact{flex-basis:100%}
+ .bk-summary .bk-check{position:static}
+ .bk-summary .bk-name{flex-wrap:wrap;white-space:normal;gap:3px}
+}

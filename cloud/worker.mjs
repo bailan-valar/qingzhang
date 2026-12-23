@@ -5,6 +5,8 @@ const RESET = '__Host-qz-recovery';
 const PKCE = '__Host-qz-pkce';
 const TAB = 'X-Qingzhang-Session';
 const authActions = ['signup','login','forgot','resend','reset'];
+const businessActions=['data','preview','manual','review','account','company','category','classify','book'];
+const mutations=businessActions.filter(action=>!['data','preview'].includes(action));
 const limit = 16 * 1024;
 
 class Problem extends Error {
@@ -27,7 +29,7 @@ const cookie = (name,value='',age=0) => name+'='+value+'; Path=/; Secure; HttpOn
 const readCookie = (req,key) => (req.headers.get('Cookie')||'').split(';')
   .map(v=>v.trim()).find(v=>v.startsWith(key+'='))?.slice(key.length+1)||'';
 
-async function body(req) {
+async function body(req,limit=16*1024) {
   if (!/^application\/json(?:;|$)/i.test(req.headers.get('content-type')||'')) bad('请使用 JSON 请求。');
   const tooBig = ()=>{throw new Problem(413,'提交内容过长。');};
   if (Number(req.headers.get('content-length')) > limit) tooBig();
@@ -55,7 +57,7 @@ function gateway(env,transport) {
     const headers={'Content-Type':'application/json',apikey:key};
     if (token) headers.Authorization='Bearer '+token;
     const result=await transport(base+path,{
-      method,headers,body:JSON.stringify(data),redirect:'error',signal:AbortSignal.timeout(12000)
+      method,headers,body:JSON.stringify(data),redirect:'error',signal:AbortSignal.timeout(path.startsWith('/functions/')?40000:12000)
     });
     if (result.status===429) throw new Problem(429,'操作频繁，请稍后再试。');
     if (result.status>=500) throw new Problem(502,'云服务暂不可用，请稍后再试。');
@@ -183,7 +185,7 @@ async function api(req,env,transport) {
   const url=new URL(req.url), action=url.pathname.slice(5);
   const pkce=env.AUTH_EMAIL_MODE==='pkce';
   const isAuth=authActions.includes(action)||action===(pkce?'exchange':'verify');
-  if ((!isAuth&&!['data','preview','commit','logout'].includes(action))||url.search) throw new Problem(404,'接口不存在。');
+  if ((!isAuth&&!businessActions.includes(action)&&action!=='logout')||url.search) throw new Problem(404,'接口不存在。');
   if (req.method!==(action==='data'?'GET':'POST')) throw new Problem(405,'请求方式不支持。');
   if (req.headers.get('X-Qingzhang')!=='1' ||
       (req.headers.get('Sec-Fetch-Site')||'same-origin')!=='same-origin' ||
@@ -204,17 +206,12 @@ async function api(req,env,transport) {
   }
   if (!token) expired();
   const send=gateway(env,transport);
-  let params={};
-  if (action==='preview') params={payload:await body(req)};
-  if (action==='commit') {
-    const {ticket}=await body(req);
-    if (typeof ticket!=='string'||!/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i.test(ticket)) bad('请重新预览。');
-    params={ticket};
-  }
-  const r=await send('/rest/v1/rpc/qz_'+action,params,token);
+  const payload=action==='data'?{}:await body(req,['review','classify','book','company'].includes(action)?2400000:limit);
+  const r=await send('/functions/v1/qz-ledger',{action,payload},token);
   if ([401,403].includes(r.status)) expired();
   if (!r.success || !r.value) {
-    if (r.value?.code==='P0001'&&typeof r.value.message==='string') bad(r.value.message.slice(0,180));
+    if (r.status===409) throw new Problem(409,'账本已在其他页面更新，请刷新后再提交。');
+    if (r.status===400 && r.value?.code==='validation'&&typeof r.value.error==='string') bad(r.value.error.slice(0,180));
     throw new Problem(502,'账本操作失败，请检查数据库配置。');
   }
   return answer(r.value,200,[],marker);
@@ -228,10 +225,11 @@ export async function handle(req,env,transport=fetch) {
 async function apiResponse(req,env,transport) {
   try { return await api(req,env,transport); }
   catch (e) {
-    if (e instanceof Problem && !(e.status>=500 && new URL(req.url).pathname==='/api/commit')) {
+    const writing=mutations.includes(new URL(req.url).pathname.slice(5));
+    if (e instanceof Problem && !(e.status>=500 && writing)) {
       return answer({error:e.message},e.status);
     }
-    return answer({error:new URL(req.url).pathname==='/api/commit'
+    return answer({error:writing
       ?'保存结果未确认，请刷新账本核对，勿重复录入。':'云服务连接失败，请稍后重试。'},502);
   }
 }

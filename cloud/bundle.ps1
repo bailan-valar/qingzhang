@@ -6,17 +6,24 @@ if ($Name -notmatch '^[a-zA-Z0-9_-]+\.zip$') { throw 'Use a simple .zip filename
 $root=(Resolve-Path -LiteralPath (Split-Path -Parent $PSScriptRoot)).Path
 $target=Join-Path $PSScriptRoot $Name
 $files=@(
-  '.gitignore','README.md',
-  'cloud/README.md','cloud/bundle.ps1','cloud/build.mjs','cloud/worker.mjs','cloud/pages.mjs',
-  'cloud/wrangler.jsonc','cloud/package.json','cloud/package-lock.json',
-  'cloud/ui/_headers','cloud/ui/cloud.css','cloud/ui/cloud.js','cloud/ui/confirm.html','cloud/ui/confirm.js',
-  'cloud/supabase/migrations/001_ledger.sql',
-  'cloud/supabase/templates/confirm-signup.html','cloud/supabase/templates/reset-password.html',
-  'cloud/tests/ledger.sql','cloud/tests/pg.mjs','cloud/tests/browser.mjs',
-  'cloud/tests/database.mjs','cloud/tests/worker.test.mjs','cloud/tests/pages.test.mjs',
-  'sites/qingzhang/dist/index.html','sites/qingzhang/dist/art.svg','sites/qingzhang/dist/logo.svg',
-  'sites/qingzhang/dist/style.css','sites/qingzhang/dist/accounts.css','sites/qingzhang/dist/app.js',
-  'sites/qingzhang/dist/accounts.js','sites/qingzhang/dist/data.js'
+  '.gitignore','README.md','cloud/README.md',
+  'cloud/bundle.ps1','cloud/build.mjs','cloud/worker.mjs',
+  'cloud/pages.mjs','cloud/wrangler.jsonc','cloud/package.json',
+  'cloud/package-lock.json','cloud/ui/accounts.css','cloud/ui/accounts.js',
+  'cloud/ui/app.js','cloud/ui/art.svg','cloud/ui/assistant.css',
+  'cloud/ui/assistant.js','cloud/ui/books.css','cloud/ui/books.js',
+  'cloud/ui/categories.css','cloud/ui/categories.js','cloud/ui/category-stats.css',
+  'cloud/ui/category-stats.js','cloud/ui/claims.css','cloud/ui/claims.js',
+  'cloud/ui/data.js','cloud/ui/logo.svg','cloud/ui/similarity.js',
+  'cloud/ui/style.css','cloud/ui/transfers.css','cloud/ui/transfers.js',
+  'cloud/ui/index.html','cloud/ui/cloud.css','cloud/ui/cloud.js',
+  'cloud/ui/confirm.html','cloud/ui/confirm.js','cloud/ui/_headers',
+  'cloud/domain/index.ts','cloud/domain/workspace.mjs','cloud/domain/categories.mjs',
+  'cloud/domain/logic.mjs','cloud/supabase/migrations/001_ledger.sql','cloud/supabase/migrations/002_workspace.sql',
+  'cloud/supabase/templates/confirm-signup.html','cloud/supabase/templates/reset-password.html','cloud/tests/ledger.sql',
+  'cloud/tests/pg.mjs','cloud/tests/browser.mjs','cloud/tests/database.mjs',
+  'cloud/tests/worker.test.mjs','cloud/tests/pages.test.mjs','cloud/tests/workspace.sql',
+  'cloud/tests/workspace.test.mjs'
 )
 Add-Type -AssemblyName System.IO.Compression.FileSystem
 $verified=foreach ($entry in $files) {

@@ -5,8 +5,7 @@ import {tmpdir} from 'node:os';
 import {dirname,join,resolve} from 'node:path';
 import {spawnSync} from 'node:child_process';
 
-const assets=['art.svg','logo.svg','style.css','accounts.css','app.js','data.js','accounts.js',
-  'cloud.css','cloud.js','confirm.html','confirm.js','_headers','index.html'];
+const assets=["accounts.css","accounts.js","app.js","art.svg","assistant.css","assistant.js","books.css","books.js","categories.css","categories.js","category-stats.css","category-stats.js","claims.css","claims.js","data.js","logo.svg","similarity.js","style.css","transfers.css","transfers.js","index.html","cloud.css","cloud.js","confirm.html","confirm.js","_headers"];
 const pair={SUPABASE_URL:'https://abcdefghijklmnopqrst.supabase.co',SUPABASE_PUBLISHABLE_KEY:'sb_publishable_mock_only'};
 const runtime={SUPABASE_URL:'https://zzzzzzzzzzzzzzzzzzzz.supabase.co',SUPABASE_PUBLISHABLE_KEY:'sb_publishable_runtime_only'};
 let sequence=0;
@@ -43,7 +42,7 @@ function auth(worker,env={},ip='192.0.2.1'){
   });
   return worker.fetch(request,env);
 }
-test('Pages release allows only the original 13 assets, API routes and a self-contained module',async t=>{
+test('Pages release allows only the approved assets, API routes and a self-contained module',async t=>{
   const {build,out,dist}=isolated(t);
   const code=build({SUPABASE_SERVICE_ROLE_KEY:'do_not_include',SUPABASE_SECRET_KEY:'sb_secret_forbidden'});
   assert.deepEqual(readdirSync(out).sort(),[...assets,'_worker.js','_routes.json'].sort());

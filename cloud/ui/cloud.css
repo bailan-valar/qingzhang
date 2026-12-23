@@ -52,15 +52,11 @@
 .qz-tabs button[aria-pressed=true] {color:var(--green);border-color:var(--green)}
 .qz-links {justify-content:space-between}
 .qz-links button {min-height:30px;font-size:.85rem}
-.qz-account-note {margin-bottom:var(--gap)}
 .qz-user {padding:5px 9px 0;display:grid;grid-template-columns:minmax(0,1fr);justify-items:start;gap:9px;font-size:.85rem}
 .qz-user span {max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .qz-user .link {font-size:.83rem;min-height:26px}
 .qz-address {overflow-wrap:anywhere}
-.qz-summary>button {display:grid;justify-items:start;justify-content:start;gap:5px;margin:11px 0}
-.qz-summary>button span {color:#587470}
-.qz-summary strong {font-size:1.6rem}
-.tiles strong,.qz-summary strong {overflow-wrap:anywhere;white-space:normal}
+.tiles strong {overflow-wrap:anywhere;white-space:normal}
 @media(max-width:760px) {
  .qz-auth {padding:18px 13px}
  .qz-box {grid-template-columns:minmax(0,1fr);max-width:445px;border-radius:20px;min-height:auto}

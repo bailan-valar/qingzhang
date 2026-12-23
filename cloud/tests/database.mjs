@@ -7,7 +7,7 @@ import path from 'node:path';
 import {createServer} from 'node:net';
 
 // No connection strings or paths from the user's database environment are used.
-export async function isolatedPG(run) {
+export async function isolatedPG(run,{legacy=false}={}) {
   const port = await new Promise((resolve,reject) => {
     const probe = createServer();
     probe.on('error',reject).listen(0,'127.0.0.1',()=>{
@@ -36,13 +36,14 @@ export async function isolatedPG(run) {
     started=true;
     const sql = input => call('psql',['-X','-qAt','-v','ON_ERROR_STOP=1','-h','127.0.0.1','-p',String(port),'-U',user,'-d','postgres'],{input}).trim();
     const source = name=>readFileSync(new URL(name,import.meta.url),'utf8');
-    sql("create role anon; create role authenticated; create schema auth; "+
+    sql("create role anon; create role authenticated; create role service_role bypassrls; create schema auth; "+
         "create table auth.users(id uuid primary key,email_confirmed_at timestamptz,is_anonymous boolean default false, email text); "+
         "create table auth.sessions(id uuid primary key,user_id uuid references auth.users(id) on delete cascade); "+
         "create function auth.uid() returns uuid language sql stable as $$ select nullif(current_setting('request.jwt.claim.sub',true),'')::uuid $$; "+
         "create function auth.jwt() returns jsonb language sql stable as $$ select jsonb_build_object('session_id',coalesce(nullif(current_setting('qz.test_session',true),''), auth.uid()::text)) $$; "+
         "grant usage on schema auth to authenticated, anon;");
     sql(source('../supabase/migrations/001_ledger.sql'));
+    if (!legacy) sql(source('../supabase/migrations/002_workspace.sql'));
     await run(sql,source);
   } finally {
     if (started) call('pg_ctl',['stop','-D',pg,'-m','fast','-w']);

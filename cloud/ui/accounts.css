@@ -1,0 +1,68 @@
+.accTop{display:grid;grid-template-columns:1.26fr 1fr;gap:var(--gap);margin-bottom:var(--gap)}
+.accStatus{display:flex;flex-direction:column;gap:13px;justify-content:space-between}
+.accMeter,.accName,.accItem,.accBack{display:flex;align-items:center;gap:12px;min-width:0}
+.accMeter,.accItem{justify-content:space-between}
+.accMeter strong{font-size:1.45rem}.accMeter small{font-weight:500;font-size:.88rem}
+.accHero .noBase{font-size:1.95rem;line-height:1.24}
+.accHero .pair strong{font-size:1.09rem}
+.accDebtHint{font-size:.875rem;color:#305c50;line-height:1.5;margin:-10px 0 16px;max-width:75%}
+.accIcon{width:40px;height:40px;flex:none;display:grid;place-items:center;border-radius:13px}
+.accList .states{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:thin;gap:25px}
+.accList .states button{font-size:.915rem;padding-block:17px}
+.accList .states .selected{font-weight:600}
+.accToolbar,.accActions{display:flex;align-items:center;gap:10px}
+.accToolbar{justify-content:space-between;padding:0 var(--pad);border-bottom:1px solid var(--border)}
+.accToolbar .states{padding:0;border:0}
+.accActions{flex:none}
+.accActions button{height:36px;padding-inline:13px}
+.accActions [data-go="crossNew"]{border-color:#c3e5d8;background:#f2fcf7;color:var(--green)}
+.accToolbar+.filters select{min-width:0;text-overflow:ellipsis}
+.accName .accOwner{color:#356e61;font-size:.875rem;line-height:1.45}
+.fields .accOwnerField[hidden]{display:none}
+.accOwnerField small{line-height:1.5;color:#526e68}
+.accSingle .cardtitle button{flex:none}
+@media(max-width:810px){
+ .accToolbar{flex-direction:column-reverse;align-items:stretch;padding-top:15px;gap:2px}
+ .accActions button{flex:1}
+ .accToolbar .states{justify-content:space-between}
+ .accToolbar+.filters .search{flex-basis:100%;max-width:none}
+}
+@media(max-width:480px){
+ .accList .accToolbar .states{gap:12px}
+ .accList .accToolbar .states button{font-size:.875rem}
+ .accSingle .cardtitle button{padding-inline:10px}
+ .accName .accOwner{font-size:.81rem}
+}
+.accHead,.accLine{display:grid;grid-template-columns:minmax(220px,1.8fr) repeat(4,minmax(0,1fr));gap:12px;align-items:center;padding:13px var(--pad);text-align:right}
+.accHead{background:#f6f9f8;color:#576d68;font-size:.86rem}
+.accHead :first-child{text-align:left}
+.accLine,.accItem{border-bottom:1px solid #edf2f0;font-variant-numeric:tabular-nums;width:100%;white-space:normal;padding-block:16px;font-size:.94rem}
+.accLine:hover,.accItem:hover{background:#f5fbf9}
+.accLine:last-child{border:0}
+.accName{text-align:left;overflow:hidden}
+.accName>span,.accBack{overflow-wrap:anywhere}
+.accName strong{font-weight:585;line-height:1.38}
+.accName small{display:block;margin-top:4px;color:#607573}
+.accChange small{display:none}
+.accBal,.accChange,.accValue,.accMoney b{overflow-wrap:anywhere}
+.accBal{font-weight:600}
+.accSingle{margin-bottom:var(--gap)}
+.accMoney{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:16px;margin:20px 0;padding:17px 0;border-block:1px solid var(--border);font-size:.9rem;color:#586e6a}
+.accMoney b{display:block;color:var(--ink);font-size:1.22rem;margin-top:7px}
+.accItem{padding-inline:var(--pad)}
+.accItem b{white-space:nowrap}
+.accBack{margin-bottom:16px;color:#617771;font-size:.9rem}
+.accBack span{color:#9cadaa}
+.snapshotNote{background:#eaf3fb;color:#3f6280}
+.snapshotNote .link{color:#355a78}
+.cardStart{background:#def3eb url('art.svg') no-repeat right center;background-size:55% 100%;padding:clamp(26px,4vw,54px);margin-bottom:var(--gap)}
+.cardStart h2{color:#154a3f;font-size:1.76rem}.cardStart p{font-size:1rem;line-height:1.75;max-width:52%;margin:15px 0 24px;color:#32594f}
+.bookChoices{display:grid;gap:var(--gap);grid-template-columns:repeat(3,minmax(0,1fr))}
+.bookChoices button{display:flex;flex-direction:column;align-items:flex-start;white-space:normal;text-align:left;gap:12px;padding:var(--pad);border:1px solid var(--border);border-radius:16px;background:white}
+.bookChoices button:hover{border-color:#279a80}
+.bookChoices svg{color:var(--green)}.bookChoices b{font-size:1.05rem}.bookChoices small{line-height:1.7;font-size:.9rem}
+@media(max-width:1100px){.accTop{grid-template-columns:1fr 1fr}.accLine{font-size:.875rem}.accHead,.accLine{gap:8px}.accName{gap:8px}}
+@media(max-width:810px){.accTop{grid-template-columns:1fr}.accHead,.accLine{grid-template-columns:minmax(0,1.5fr) 1fr 1fr}.accHead :nth-child(2),.accHead :nth-child(3),.accLine .accValue{display:none}.accMoney{grid-template-columns:1fr 1fr}.bookChoices{grid-template-columns:1fr}.cardStart{background-size:90% 100%;background-image:linear-gradient(90deg,#def3eb 5%,#def3ebbb 65%,transparent),url('art.svg')}.cardStart p{max-width:90%}}
+@media(max-width:600px){.accHead{display:none}.accLine{grid-template-columns:minmax(0,1.45fr) minmax(0,1fr);padding-block:14px;border-top:1px solid #ebf1ef;border-bottom:none;gap:5px}.accName{grid-row:1/3}.accBal{grid-area:1/2}.accChange{grid-area:2/2;font-size:.83rem}.accChange small{display:inline;font-size:.75rem}.accList .states{gap:18px}.accList .states button{padding-block:13px}.accIcon{width:34px;height:34px;border-radius:10px}.accMoney b{font-size:1.07rem}.accItem{font-size:.88rem}.accItem .ava{display:none}.accName small{font-size:.78rem}.accHero .pair button{white-space:normal;overflow-wrap:anywhere;text-align:left}.accHero .pair strong{font-size:.96rem}.accStatus{padding-block:15px}.cardStart h2{font-size:1.38rem}.cardStart p{font-size:.94rem}.accHeader .tools .primary svg{display:none}.accHeader .tools{gap:6px}.accHeader .tools .primary{padding-inline:8px}}
+@media(max-width:355px){.accHeader{flex-wrap:wrap;gap:10px}.accHeader .tools{margin-left:auto}}
+
