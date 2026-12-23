@@ -4,6 +4,7 @@
   "type": "module",
   "scripts": {
     "build": "node build.mjs",
+    "build:pages": "npm run build && node pages.mjs",
     "test": "npm run build && node --test tests/*.test.mjs",
     "test:db": "node tests/pg.mjs",
     "test:browser": "npm run build && node tests/browser.mjs && node tests/browser.mjs --pkce",

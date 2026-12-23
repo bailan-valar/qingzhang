@@ -1,0 +1,87 @@
+// Run node build.mjs, then node pages.mjs. Upload only .wrangler/pages-release/.
+import {copyFile,lstat,mkdir,readFile,readdir,writeFile} from 'node:fs/promises';
+import {fileURLToPath} from 'node:url';
+import {join} from 'node:path';
+
+const root=fileURLToPath(new URL('.',import.meta.url));
+const dist=join(root,'dist');
+const staging=join(root,'.wrangler');
+const output=join(staging,'pages-release');
+const assets=['art.svg','logo.svg','style.css','accounts.css','app.js','data.js','accounts.js',
+  'cloud.css','cloud.js','confirm.html','confirm.js','_headers','index.html'];
+
+async function folder(path,create=false) {
+  if(create)await mkdir(path,{recursive:true});
+  if(!(await lstat(path)).isDirectory())throw Error('拒绝非目录或符号链接。');
+}
+async function checkFiles(path,allowed,complete=false) {
+  const names=await readdir(path);
+  if(complete&&names.length!==allowed.length)throw Error('静态文件不完整，请先运行 node build.mjs。');
+  for(const name of names){
+    const stat=await lstat(join(path,name));
+    if(!allowed.includes(name)||!stat.isFile()||stat.nlink!==1)throw Error('目录中存在未经许可的文件或链接。');
+  }
+}
+// Used at both build time and runtime. Only public identifiers can enter this adapter.
+function publicPair(url,key){
+  return typeof url==='string'&&/^https:\/\/[a-z]{20}\.supabase\.co$/.test(url)&&
+    typeof key==='string'&&/^sb_publishable_[A-Za-z0-9_-]{1,128}$/.test(key);
+}
+const {SUPABASE_URL:url,SUPABASE_PUBLISHABLE_KEY:key}=process.env;
+if((url!==undefined||key!==undefined)&&!publicPair(url,key)){
+  throw Error('仅接受一对有效的 Supabase 项目网址与 sb_publishable_ 公共标识。');
+}
+
+// This function is emitted verbatim into a standalone Pages advanced-mode module.
+function pagesAdapter(defaults){
+  // Per-isolate sliding window, NOT a global quota. Counters reset on eviction
+  // or restart and do not span regions. Supabase Auth rate limits still apply.
+  const buckets=new Map();
+  const localLimit={
+    limit({key}){
+      const ip=/^[a-fA-F0-9.:]{1,64}$/.test(key)?key:'local';
+      const cutoff=Date.now()-60000;
+      // Keep buckets in order of their most recent accepted request.
+      for(const [address,hits] of buckets){
+        if(hits[hits.length-1]>cutoff)break;
+        buckets.delete(address);
+      }
+      const hits=(buckets.get(ip)||[]).filter(t=>t>cutoff);
+      if(hits.length>=12||(!hits.length&&buckets.size>=4096))return {success:false};
+      hits.push(Date.now());
+      buckets.delete(ip);
+      buckets.set(ip,hits);
+      return {success:true};
+    }
+  };
+  return {
+    fetch(request,env){
+      // Never mix a runtime project with a key from a different build.
+      const runtime=env.SUPABASE_URL!==undefined||env.SUPABASE_PUBLISHABLE_KEY!==undefined;
+      const {url,key}=runtime?{url:env.SUPABASE_URL,key:env.SUPABASE_PUBLISHABLE_KEY}:defaults;
+      const configured=publicPair(url,key);
+      return handle(request,{
+        ASSETS:env.ASSETS, AUTH_EMAIL_MODE:'pkce',
+        AUTH_LIMIT:typeof env.AUTH_LIMIT?.limit==='function'?env.AUTH_LIMIT:localLimit,
+        SUPABASE_URL:configured?url:undefined, SUPABASE_PUBLISHABLE_KEY:configured?key:undefined
+      });
+    }
+  };
+}
+await folder(dist);
+await checkFiles(dist,assets,true);
+const source=(await readFile(join(root,'worker.mjs'),'utf8')).trimEnd();
+const tail='export default {fetch(req,env) {return handle(req,env);}};';
+if(!source.endsWith(tail)||!source.includes('export async function handle(')||/\bimport\s*[(\w{*]/.test(source)){
+  throw Error('Worker 入口发生变化，请检查 Pages 适配。');
+}
+const worker=source.slice(0,-tail.length).replace('export async function handle(','async function handle(')
+  +'\n'+publicPair.toString()+'\n'+pagesAdapter.toString()
+  +'\nexport default pagesAdapter('+JSON.stringify({url,key})+');\n';
+await folder(staging,true);
+await folder(output,true);
+await checkFiles(output,[...assets,'_routes.json','_worker.js']);
+for(const file of assets)await copyFile(join(dist,file),join(output,file));
+await writeFile(join(output,'_routes.json'),JSON.stringify({version:1,include:['/api/*'],exclude:[]})+'\n');
+await writeFile(join(output,'_worker.js'),worker);
+console.log('Pages 上传目录已生成，包含 13 个静态文件、API 路由和独立 Worker。');

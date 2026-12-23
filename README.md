@@ -31,7 +31,7 @@ npm run check
 ## 独立部署
 
 1. 创建全新的 Supabase 项目，在 SQL Editor 执行[初始迁移](cloud/supabase/migrations/001_ledger.sql)。保留邮箱验证，禁止匿名登录。
-2. 按[部署与验收说明](cloud/README.md)发布 Cloudflare Worker，配置自己的 `SUPABASE_URL` 和 `SUPABASE_PUBLISHABLE_KEY`。
+2. 按[部署与验收说明](cloud/README.md)选择 Cloudflare Pages 直接上传或 Workers 命令行发布，配置自己的 `SUPABASE_URL` 和 `SUPABASE_PUBLISHABLE_KEY`。
 3. 设置 Supabase Site URL 并验证注册和找回密码。默认使用 PKCE，邮件需在发起请求的浏览器打开。向团队外的用户发送邮件需要[配置 SMTP](https://supabase.com/docs/guides/auth/auth-smtp)。
 
 部署使用自己的云账号和空数据库。代码仓库不包含线上凭据、账本数据或备份。测试使用模拟身份和交易，数据库测试会启动独立的临时 PostgreSQL 实例。

@@ -7,13 +7,13 @@ $root=(Resolve-Path -LiteralPath (Split-Path -Parent $PSScriptRoot)).Path
 $target=Join-Path $PSScriptRoot $Name
 $files=@(
   '.gitignore','README.md',
-  'cloud/README.md','cloud/bundle.ps1','cloud/build.mjs','cloud/worker.mjs',
+  'cloud/README.md','cloud/bundle.ps1','cloud/build.mjs','cloud/worker.mjs','cloud/pages.mjs',
   'cloud/wrangler.jsonc','cloud/package.json','cloud/package-lock.json',
   'cloud/ui/_headers','cloud/ui/cloud.css','cloud/ui/cloud.js','cloud/ui/confirm.html','cloud/ui/confirm.js',
   'cloud/supabase/migrations/001_ledger.sql',
   'cloud/supabase/templates/confirm-signup.html','cloud/supabase/templates/reset-password.html',
   'cloud/tests/ledger.sql','cloud/tests/pg.mjs','cloud/tests/browser.mjs',
-  'cloud/tests/database.mjs','cloud/tests/worker.test.mjs',
+  'cloud/tests/database.mjs','cloud/tests/worker.test.mjs','cloud/tests/pages.test.mjs',
   'sites/qingzhang/dist/index.html','sites/qingzhang/dist/art.svg','sites/qingzhang/dist/logo.svg',
   'sites/qingzhang/dist/style.css','sites/qingzhang/dist/accounts.css','sites/qingzhang/dist/app.js',
   'sites/qingzhang/dist/accounts.js','sites/qingzhang/dist/data.js'

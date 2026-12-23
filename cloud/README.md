@@ -14,7 +14,7 @@
 
 ## 首次部署
 
-若使用压缩包，解压后保留同级的 cloud 和 sites 两个目录。以下命令在 cloud 目录运行。使用 Node.js 22.19 或更高版本和 npm。通过命令行登录自己的 Cloudflare 账号，避免在聊天、仓库或网页源码中填写密钥。
+若使用源码压缩包，解压后保留同级的 cloud 和 sites 两个目录。以下命令在 cloud 目录运行。使用 Node.js 22.19 或更高版本和 npm。请勿在聊天、仓库或网页源码中填写密钥。
 
 ### 1. 建立独立数据库
 
@@ -29,6 +29,27 @@
 ```powershell
 npm.cmd ci
 npm.cmd run check
+```
+
+以下两种方式任选一种。首次部署后请继续完成第 3 步，再验收注册和找回密码。
+
+#### Cloudflare Pages 直接上传
+
+1. 在本机 PowerShell 临时设置下面的两项公开参数。构建时仅将它们写入服务端的 `_worker.js`。也可以不设置这两项，在 Pages 项目的生产环境变量里同时配置后重新部署。运行时配置优先，缺一项会拒绝认证请求。
+
+```powershell
+$env:SUPABASE_URL = Read-Host 'Supabase project URL'
+$env:SUPABASE_PUBLISHABLE_KEY = Read-Host 'Supabase publishable key'
+npm.cmd run build:pages
+```
+
+2. 构建成功后，将 `.wrangler/pages-release/` 中的 15 个文件直接压缩到 ZIP 根目录。核对其中包括 `_worker.js`、`_routes.json` 和 `_headers`。请勿上传源码包、整个工作区或只有静态页面的 dist 目录。
+3. 在 Cloudflare 的 Workers 和 Pages 中创建 Pages 项目，选择[直接上传](https://developers.cloudflare.com/pages/get-started/direct-upload/)，上传 ZIP 后部署。更新时进入**同一项目**，选择创建新的生产部署，上传新包。GitHub 上的提交不会自动发布。Pages 直接上传项目无法直接切换到原生 Git 集成。
+4. 只让 `/api/*` 进入 Pages Functions。默认在同一运行实例内限制每个 IP 每 60 秒 12 次认证请求，重启或切换实例后计数独立。另有 Supabase Auth 自身的限制。API 请求会计入[现有 Workers 额度](https://developers.cloudflare.com/pages/functions/pricing/)。
+
+#### Cloudflare Workers 命令行发布
+
+```powershell
 npx.cmd wrangler login
 npx.cmd wrangler whoami
 ```
@@ -48,9 +69,9 @@ npx.cmd wrangler secret put SUPABASE_PUBLISHABLE_KEY
 ### 3. 接通验证与重设邮件
 
 - 在 Authentication 的 URL Configuration 将 Site URL 设为发布得到的 HTTPS 根地址，不加结尾斜线。更换域名时也要修改它。
-- 默认保留 [wrangler.jsonc](wrangler.jsonc) 中的 `AUTH_EMAIL_MODE=pkce`，直接使用 Supabase 默认邮件模板。请在发起注册或找回密码的同一浏览器打开最新一封邮件，尽快完成验证。短期验证凭据保留 10 分钟。首次回跳会带一次性授权码，避免记录含查询参数的原始网址。[PKCE 流程](https://supabase.com/docs/guides/auth/sessions/pkce-flow)
+- Pages 固定使用 PKCE，Workers 默认保留 [wrangler.jsonc](wrangler.jsonc) 中的 `AUTH_EMAIL_MODE=pkce`。两者均可使用 Supabase 默认邮件模板。请在发起注册或找回密码的同一浏览器打开最新一封邮件，尽快完成验证。短期验证凭据保留 10 分钟。首次回跳会带一次性授权码，避免记录含查询参数的原始网址。[PKCE 流程](https://supabase.com/docs/guides/auth/sessions/pkce-flow)
 - [Supabase 默认发信服务](https://supabase.com/docs/guides/auth/auth-smtp)仅可向项目团队邮箱发送。要让普通用户注册，请在 Supabase Auth 配置自有 SMTP 服务并验证发件域名，按提供方要求配置发件记录。不要把 SMTP 密码交给浏览器或 Worker。检查发送速率限制和费用。
-- 如果已配置 SMTP，还可切换到自定义邮件。移除 wrangler.jsonc 中的 AUTH_EMAIL_MODE 变量，重新发布，并在 Email Templates 中将 Confirm signup 和 Reset password 分别替换为[注册邮件模板](supabase/templates/confirm-signup.html)和[找回密码模板](supabase/templates/reset-password.html)的 HTML 源码。两封邮件会指向 /confirm，用户按下确认按钮时才提交验证。禁用邮件链接追踪和改写。切换后需重发验证邮件。两种模式不要混用。
+- 使用 Workers 命令行发布且已配置 SMTP 时，还可切换到自定义邮件。移除 wrangler.jsonc 中的 AUTH_EMAIL_MODE 变量，重新发布，并在 Email Templates 中将 Confirm signup 和 Reset password 分别替换为[注册邮件模板](supabase/templates/confirm-signup.html)和[找回密码模板](supabase/templates/reset-password.html)的 HTML 源码。两封邮件会指向 /confirm，用户按下确认按钮时才提交验证。禁用邮件链接追踪和改写。切换后需重发验证邮件。两种模式不要混用。
 - 如果需要本地连接专用 Supabase 测试项目，在本目录创建未跟踪的 .dev.vars 文件，分别填写 SUPABASE_URL 和 SUPABASE_PUBLISHABLE_KEY。使用 npm.cmd run dev 在本地打开。仅用测试项目和模拟账目，邮件链接会发往项目已配置的 Site URL。
 
 ### 4. 上线验收
