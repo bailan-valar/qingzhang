@@ -13,7 +13,7 @@ import urllib.error
 import urllib.request
 from uuid import UUID
 
-_ACTIONS = frozenset(('data', 'preview', 'manual', 'review', 'account', 'company', 'category', 'classify', 'book', 'manage', 'import', 'claim', 'bearer'))
+_ACTIONS = frozenset(('data', 'preview', 'manual', 'review', 'account', 'company', 'category', 'classify', 'book', 'manage', 'import', 'rule', 'claim', 'bearer'))
 _BINDING = ('provider', 'project_id', 'owner_id', 'device_id')
 _BAD_PROFILE = '青账 Supabase 主库配置或设备凭据不可用。请核对绑定，不会回退到旧库。'
 _UNCERTAIN = '未确认保存结果。请先查 Supabase 主库核实，勿重复提交。'

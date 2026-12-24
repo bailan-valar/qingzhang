@@ -35,7 +35,8 @@ $files=@(
   'cloud/supabase/migrations/20261224001500_bill_tags.sql','cloud/tests/tags.test.mjs','cloud/tests/tags.sql','cloud/tests/tags-ui.mjs',
   'cloud/tests/bill-import.test.mjs','cloud/tests/fixtures/synthetic-wechat.xlsx',
   'cloud/ui/rules.css','cloud/ui/rules.js','cloud/tests/rules.test.mjs','cloud/tests/rules-ui.mjs',
-  'cloud/supabase/migrations/20261224103000_import_rules.sql'
+  'cloud/supabase/migrations/20261224103000_import_rules.sql',
+  'cloud/supabase/migrations/20261224105000_plugin_rules.sql'
 )
 Add-Type -AssemblyName System.IO.Compression.FileSystem
 $verified=foreach ($entry in $files) {

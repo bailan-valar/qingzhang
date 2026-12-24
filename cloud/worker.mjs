@@ -185,7 +185,7 @@ async function authenticate(action,input,req,send,pkce,instant) {
   return flow?ok(flow):ok();
 }
 // The browser login and the ChatGPT bearer token are never interchangeable.
-const pluginScopes=['ledger.read','ledger.write','review.write'];
+const pluginScopes=['ledger.read','ledger.write','review.write','rule.write'];
 const pluginApis=['plugin-session','plugin-consent','plugin-revoke'];
 const publicPluginPaths=['/mcp','/.well-known/oauth-protected-resource','/.well-known/oauth-protected-resource/mcp',
   '/.well-known/oauth-authorization-server','/oauth/authorize','/oauth/request','/oauth/token','/oauth/register','/oauth/revoke'];
@@ -279,7 +279,9 @@ async function pluginEndpoint(req,env,transport,url){
   const result=answer(r.value||{error:'temporarily_unavailable'},r.status);
   if(isMcp&&(r.status===401||r.status===403)){
     const error=r.status===403?'insufficient_scope':'invalid_token';
-    const scopes=({save_entry:'ledger.read ledger.write',save_review:'ledger.read review.write'})[input.params?.name];
+    const scopes=({save_entry:'ledger.read ledger.write',save_review:'ledger.read review.write',
+      save_import_rule:'ledger.read rule.write',set_import_rule_enabled:'ledger.read rule.write',
+      delete_import_rule:'ledger.read rule.write'})[input.params?.name];
     const requested=typeof scopes==='string'?scopes:'ledger.read';
     result.headers.set('WWW-Authenticate','Bearer resource_metadata="'+site+'/.well-known/oauth-protected-resource/mcp", error="'+error+'", scope="'+requested+'"');
   }

@@ -13,7 +13,7 @@ const securityHeaders=readFileSync(new URL('_headers',ui),'utf8').trim().split('
 const email='tester+long-account-name@example.invalid',other='other@example.invalid';
 const password='synthetic-only-passphrase';
 const query='?client_id=fake&state=abc%2B1%3D&scope=ledger.read+review.write&challenge=test%2fvalue';
-const allScopes='ledger.read ledger.write review.write';
+const allScopes='ledger.read ledger.write review.write rule.write';
 const allow='https://chatgpt.com/connector/oauth/client_test-1?code=synthetic&state=test';
 const deny='https://chatgpt.com/connector_platform_oauth_redirect?error=access_denied&state=test';
 const connection={id:'simulated-id',scope:allScopes,created_at:'2026-01-01T00:00:00Z',expires_at:'2026-01-30T00:00:00Z'};
@@ -201,7 +201,7 @@ try{
   assert.equal(await find('.chat-start a[href="https://chatgpt.com/"]').count(),1);
   assert.equal(await find('.address textarea').inputValue(),'https://'+new URL(origin).host+'/mcp');
   assert.equal(await find('a[href="https://chatgpt.com/plugins"]').count(),1);
-  await visible('读取账本、手动记账、填写核对意见');
+  await visible('读取账本、手动记账、填写核对意见、管理导入规则');
   for(const w of [320,390,1280]){
     await page.setViewportSize({width:w,height:820});
     await find('[data-revoke]').click();await width();

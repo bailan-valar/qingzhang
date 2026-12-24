@@ -21,8 +21,8 @@ LEGACY_FUN = 'fucking money'
 PURPOSE_BOOK = {purpose: book for book, purpose in BOOKS.items()}
 PURPOSE_BOOK[LEGACY_FUN] = '个人支出'
 PRIMARY = 'Supabase'
-WRITES = ('manual', 'review', 'account', 'company', 'category', 'classify', 'book', 'manage')
-READS = ('status', 'summary', 'backup', 'show', 'queue', 'batches', 'accounts', 'loans', 'claims', 'categories', 'books')
+WRITES = ('manual', 'review', 'account', 'company', 'category', 'classify', 'book', 'manage', 'rule')
+READS = ('status', 'summary', 'backup', 'show', 'queue', 'batches', 'accounts', 'loans', 'claims', 'categories', 'books', 'rules')
 SHARED_ACTIONS = ('status', 'books', 'show', 'accounts', 'categories', 'backup', 'preview', 'manual')
 UUID_PATTERN = re.compile(r'[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}')
 BASE_MINUTE = r'(?:[01][0-9]|2[0-3]):[0-5][0-9]'
@@ -643,6 +643,46 @@ def list_categories(data, args):
     report({'matched': count, 'displayed': shown})
 
 
+def list_rules(data, args):
+    rows = list(data.get('importRules') or [])
+    if args.id:
+        rows = [row for row in rows if row.get('id') == args.id]
+    if args.search:
+        needle = args.search.casefold()
+        rows = [row for row in rows if needle in json.dumps(row, ensure_ascii=False).casefold()]
+    shown = 0
+    for row in rows:
+        if args.limit is not None and shown >= args.limit:
+            break
+        report(row)
+        shown += 1
+    report({'matched': len(rows), 'displayed': shown})
+
+
+def verify_rule(data, body, result):
+    error = '已提交，但读回的导入规则与请求不一致，请刷新核实，勿重复提交。'
+    rules = {row.get('id'): row for row in data.get('importRules') or []}
+    op = body.get('op')
+    key = body.get('id') or result.get('id')
+    if op == 'delete':
+        if key in rules:
+            raise RuntimeError(error)
+        return
+    rule = rules.get(key)
+    if not rule:
+        raise RuntimeError(error)
+    if op == 'toggle':
+        return
+    wanted = body.get('rule') or {}
+    for name, value in wanted.items():
+        if name == 'result':
+            for field, expected in value.items():
+                if rule.get('result', {}).get(field) != expected:
+                    raise RuntimeError(error)
+        elif rule.get(name) != value:
+            raise RuntimeError(error)
+
+
 def verify_categories(data, action, body, result):
     error = '已提交，但读回的分类与请求不一致，请刷新核实，勿重复提交。'
     legacy_nodes = None
@@ -1164,9 +1204,9 @@ def main(argv=None):
         'source': ('show', 'queue', 'batches', 'loans'),
         'purpose': ('show', 'queue', 'batches', 'loans'),
         'state': ('queue', 'loans', 'claims'),
-        'id': ('show', 'queue', 'batches', 'loans', 'claims', 'categories'),
-        'limit': ('show', 'queue', 'batches', 'loans', 'accounts', 'claims', 'categories'),
-        'search': ('show', 'queue', 'batches', 'loans', 'accounts', 'claims', 'categories'),
+        'id': ('show', 'queue', 'batches', 'loans', 'claims', 'categories', 'rules'),
+        'limit': ('show', 'queue', 'batches', 'loans', 'accounts', 'claims', 'categories', 'rules'),
+        'search': ('show', 'queue', 'batches', 'loans', 'accounts', 'claims', 'categories', 'rules'),
     }
     for name, allowed in filter_actions.items():
         if getattr(args, name) is not None and action not in allowed:
@@ -1194,6 +1234,8 @@ def main(argv=None):
             report(header)
             if action == 'categories':
                 return list_categories(d, args)
+            if action == 'rules':
+                return list_rules(d, args)
             if action == 'accounts':
                 return list_accounts(d, args, books)
             if action == 'claims':
@@ -1309,6 +1351,8 @@ def main(argv=None):
                 verify_books(d, action, body, result)
             if action in ('category', 'classify', 'manual', 'review'):
                 verify_categories(d, action, body, result)
+            if action == 'rule':
+                verify_rule(d, body, result)
         except Exception as exc:
             if isinstance(exc, RuntimeError) and '勿重复提交' in str(exc):
                 raise

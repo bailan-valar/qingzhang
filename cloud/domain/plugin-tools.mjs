@@ -1,6 +1,6 @@
 // MCP business operations. Authentication and the revision-checked RPC are
 // supplied by the caller. Only explicit projections leave the workspace.
-import {plan} from './logic.mjs';
+import {plan,importRuleMatches} from './logic.mjs';
 import {CategoryTree, projectCategories, personal, family, bookFor} from './categories.mjs';
 import {buildClaims} from './claims.mjs';
 
@@ -38,10 +38,39 @@ const entry=object({
   incomeCategoryId:{...categoryId,description:'跨账本收支的收入分类编号。'}
 },['kind','amountYuan','memo']);
 
+const ruleSources=['微信导入','支付宝导入','农业银行导入','农业银行信用卡导入','招商银行导入','招商银行信用卡导入'];
+const ruleId=text(100,'导入规则编号，来自 list_import_rules。','^[A-Za-z0-9_-]{1,100}$');
+const optionalText=(maxLength,description)=>({type:'string',minLength:0,maxLength,description});
+const ruleWords=description=>({type:'array',items:text(80,'单个词，最多 80 个字符。'),maxItems:30,description});
+const ruleResult=object({
+  type:{type:'string',minLength:0,enum:['','支出','收入','退款','报销回款','ai往来'],
+    description:'建议的入账类型；空串不设置。'},
+  book:optionalText(60,'建议的支出归属账本；公司代报销填“公司代报销”。空串清除。'),
+  categoryId:optionalText(1024,'建议的分类编号，可用 list_categories 查询。空串清除。'),
+  account:optionalText(150,'建议的实际资金账户；银行卡仅用名称和尾号。空串清除。'),
+  memo:optionalText(300,'建议的事项说明。空串清除。'),
+  project:optionalText(150,'建议的项目。空串清除。'),
+  company:optionalText(80,'建议的报销公司，仅公司代报销可用。空串清除。'),
+  advice:optionalText(500,'处理提示，例如：疑似还款，请到账户转账登记。空串清除。'),
+});
+const ruleInput=object({
+  name:text(60,'规则名称。'),
+  enabled:{type:'boolean',description:'是否启用；新建时省略为 true，更新时省略沿用原值。'},
+  source:{type:'string',minLength:0,enum:['',...ruleSources],description:'仅适用于该来源；省略或空串表示全部来源。'},
+  priority:integer('优先级 0–9999，数字越大越优先；省略默认 100。',0,9999),
+  direction:{type:'string',minLength:0,enum:['','支出','收入','不计收支'],description:'只匹配该原表方向；省略或空串表示不限。'},
+  partyMode:{type:'string',minLength:0,enum:['','exact','contains'],description:'交易对方匹配方式：exact 完全等于；contains 包含；不限请省略或空串。'},
+  party:optionalText(150,'交易对方文字，须与 partyMode 同时填写或同时为空。空串清除。'),
+  keywords:ruleWords('交易对方或商品摘要包含任一关键词即命中，可传空数组清除。'),
+  exclude:ruleWords('命中任一排除词时整条规则不匹配，可传空数组清除。'),
+  apply:choice('规则强度：fill 预填待整理草稿（仍需人工确认）；hint 仅提示、不预填。','fill','hint'),
+  result:ruleResult,
+});
+
 function tool(name,title,description,inputSchema,scope){
   const write=Boolean(scope);
   return {name,title,description:description+' '+notice,inputSchema,
-    annotations:{readOnlyHint:!write,destructiveHint:name==='save_review',openWorldHint:false,idempotentHint:!write},
+    annotations:{readOnlyHint:!write,destructiveHint:['save_review','delete_import_rule'].includes(name),openWorldHint:false,idempotentHint:!write},
     securitySchemes:[{type:'oauth2',scopes:write?['ledger.read',scope]:['ledger.read']}]};
 }
 export const tools=[
@@ -64,7 +93,18 @@ export const tools=[
       ['entry','revision','confirm']),'ledger.write'),
   tool('save_review','保存单笔核对意见','按用户明确指定的测试区支付宝审核编号保存意见，保留未指定字段，不会过账。先用 list_reviews 核实编号、内容和版本。',
     object({id:reviewId,revision,confirm,status:choice('核对结果。','已核对','待查','已标记'),book,categoryId,company:companyName,
-      note:text(500,'已核实的核对意见。')},['id','revision','confirm','status']),'review.write')
+      note:text(500,'已核实的核对意见。')},['id','revision','confirm','status']),'review.write'),
+  tool('list_import_rules','查看导入规则','只读列出当前账号的导入规则，含来源、条件、建议结果、强度、启停和命中正式待审核数。可按关键词筛选。规则只给待整理建议，不会自动入账。',
+    object({...page,enabled:{type:'boolean',description:'只看启用或停用的规则。'}})),
+  tool('preview_import_rule','试算导入规则','只读试算一条导入规则。可传已有规则 id，或传 rule 草稿；只统计正式导入库的待审核记录，并返回最多 limit 条命中样例。不会保存规则、改写草稿或自动入账。试算忽略规则当前是否停用。',
+    object({id:ruleId,rule:ruleInput,limit:integer('返回样例数，默认 10，最多 20。',1,20)})),
+  tool('save_import_rule','新增或修改导入规则','新增或修改一条导入规则。不传 id 为新增；传 id 为局部修改，原规则中未传的字段和 result 内未传的字段沿用。必须先用 list_import_rules 核实当前规则和 revision，只按用户明确要求传 confirm=true。规则只给待整理预填或提示，不会确认入账；字符串字段传空串清除，keywords/exclude 传空数组清除。',
+    object({id:ruleId,rule:ruleInput,revision,confirm},['rule','revision','confirm']),'rule.write'),
+  tool('set_import_rule_enabled','启用或停用导入规则','设置导入规则为目标启用状态。先用 list_import_rules 核实 id、当前状态和 revision，只在用户明确确认时传 confirm=true。停用只停止建议，不改已保存的草稿或正式流水。',
+    object({id:ruleId,enabled:{type:'boolean',description:'目标状态：true 启用，false 停用。'},revision,confirm},
+      ['id','enabled','revision','confirm']),'rule.write'),
+  tool('delete_import_rule','删除导入规则','永久删除一条导入规则。先用 list_import_rules 确认 id、名称和 revision，只在用户明确要求删除时传 confirm=true。不会改动已保存的待整理草稿或正式流水。',
+    object({id:ruleId,revision,confirm},['id','revision','confirm']),'rule.write')
 ];
 
 function check(ok,message){if(!ok)throw Error(message);}
@@ -81,15 +121,20 @@ function validate(schema,v){
   }else if(schema.type==='integer'){
     check(Number.isSafeInteger(v)&&v>=schema.minimum&&v<=schema.maximum,invalid);
   }else if(schema.type==='string'){
-    check(typeof v==='string'&&v.length<=(schema.maxLength??150)&&v.trim()&&v.trim()===v,invalid);
+    check(typeof v==='string'&&v.length<=(schema.maxLength??150)&&
+      v.length>=(schema.minLength??1)&&v.trim()===v,invalid);
     if(schema.pattern)check(new RegExp(schema.pattern).test(v),invalid);
+  }else if(schema.type==='array'){
+    check(Array.isArray(v)&&v.length<=(schema.maxItems??30)&&v.length>=(schema.minItems??0),invalid);
+    for(const item of v)validate(schema.items,item);
   }else check(typeof v==='boolean',invalid);
   if(schema.enum)check(schema.enum.includes(v),invalid);
 }
 const canonical=s=>s?.trim().replace(/[（(](\d{4})[）)]$/,'($1)');
-const safe=s=>typeof s==='string'?s.normalize('NFKC')
-  .replace(/[\p{Cc}\p{Cf}<>]/gu,' ').replace(/https?:\/\/\S+|[\w.+-]+@[\w.-]+|(?:Bearer\s+|sb_(?:secret|publishable)_|eyJ)[\w.-]+|\d(?:[ -]?\d){10,}/gi,'[已隐藏]')
-  .replace(/\s+/g,' ').trim().slice(0,150):'';
+const scrub=s=>typeof s==='string'?s.normalize('NFKC')
+  .replace(/[\p{Cc}\p{Cf}<>]/gu,' ').replace(/https?:\/\/\S+|[\w.+-]+@[\w.-]+|(?:Bearer\s+|sb_(?:secret|publishable)_|eyJ)[\w.-]+|\d(?:[ -]?\d){10,}/gi,'[已隐藏]'):'';
+const safe=s=>scrub(s).replace(/\s+/g,' ').trim().slice(0,150);
+const safeMax=(s,max)=>scrub(s).replace(/\s+/g,' ').trim().slice(0,max);
 function yuan(cents){
   check(typeof cents==='bigint'||Number.isSafeInteger(cents),'账本金额异常，请先核对。');
   const n=BigInt(cents),abs=n<0n?-n:n;
@@ -271,6 +316,59 @@ function confirmation(data,input,duplicate){
       account:safe(previous?.account),memo:safe(previous?.memo)}:null
   };
 }
+
+const ruleFields=['name','enabled','source','priority','direction','partyMode','party','keywords','exclude','apply','result'];
+const ruleResultFields=['type','book','categoryId','account','memo','project','company','advice'];
+const ruleValue=value=>Object.fromEntries(ruleFields.filter(key=>value?.[key]!==undefined).map(key=>[key,value[key]]));
+function defaultRuleInput(value){
+  return {name:value.name??'',enabled:value.enabled??true,source:value.source??'',priority:value.priority??100,
+    direction:value.direction??'',partyMode:value.partyMode??'',party:value.party??'',keywords:value.keywords??[],
+    exclude:value.exclude??[],apply:value.apply??'fill',result:value.result??{}};
+}
+function ruleForView(data,rule){
+  const result={};
+  for(const key of ruleResultFields)if(rule.result?.[key])result[key]=key==='categoryId'?rule.result[key]:safeMax(rule.result[key],key==='advice'?500:key==='memo'?300:150);
+  let categoryPath;
+  if(rule.result?.categoryId){
+    try{const tree=new CategoryTree(data),node=tree.get(rule.result.categoryId);categoryPath=tree.path(node.id,node.kind).map(safe).join(' / ');}catch{}
+  }
+  return {id:rule.id,name:safeMax(rule.name,60),enabled:rule.enabled!==false,source:rule.source||'',priority:rule.priority??100,
+    direction:rule.direction||'',partyMode:rule.partyMode||'',party:safe(rule.party||''),
+    keywords:(rule.keywords||[]).map(word=>safeMax(word,80)).filter(Boolean),
+    exclude:(rule.exclude||[]).map(word=>safeMax(word,80)).filter(Boolean),apply:rule.apply||'fill',result,
+    pendingMatches:(data.imports||[]).filter(row=>row.scope==='live'&&row.status==='待审核'&&importRuleMatches(rule,row)).length,
+    ...(categoryPath?{categoryPath}:{}),...rule.createdAt?{createdAt:rule.createdAt}:{},...rule.updatedAt?{updatedAt:rule.updatedAt}:{}};
+}
+function importRuleList(data,args){
+  const search=args.search?.toLowerCase();
+  const rows=(data.importRules||[]).filter(rule=>(args.enabled===undefined||Boolean(rule.enabled)===args.enabled)&&
+    (!search||[rule.name,rule.party,...(rule.keywords||[]),...(rule.exclude||[]),rule.result?.advice,rule.result?.memo]
+      .some(value=>String(value??'').toLowerCase().includes(search))));
+  const ordered=rows.slice().sort((a,b)=>Number(Boolean(b.source))-Number(Boolean(a.source))||(b.priority??100)-(a.priority??100)||
+    String(a.name).localeCompare(String(b.name)));
+  return pageOf(ordered,args,rule=>ruleForView(data,rule));
+}
+function importRuleSample(row){
+  return {id:row.id,date:row.date,time:row.time||undefined,kind:row.kind,source:row.source,amountYuan:yuan(row.amount),
+    merchant:safe(row.party)||undefined,item:safe(row.product)||undefined};
+}
+function importRulePreview(data,args,today,minute){
+  check(!(args.id&&args.rule),'规则编号和规则草稿请只提供一种。');
+  check(args.id||args.rule,'请提供规则编号或规则草稿。');
+  let rule;
+  if(args.id){
+    rule=(data.importRules||[]).find(item=>item.id===args.id);
+    check(rule,'未找到该导入规则，请用 list_import_rules 重新查询。');
+  }else{
+    const p=plan(data,'rule',{revision:data.revision,op:'create',rule:defaultRuleInput(args.rule)},
+      'QZ-preview-'+crypto.randomUUID(),today,minute);
+    rule=p.changes.find(change=>change.kind==='rule').value;
+  }
+  const matches=(data.imports||[]).filter(row=>row.scope==='live'&&row.status==='待审核'&&
+    importRuleMatches({...rule,enabled:true},row)).sort(recent);
+  return {saved:false,draft:!args.id,rule:ruleForView(data,rule),matched:matches.length,
+    sample:matches.slice(0,args.limit??10).map(importRuleSample)};
+}
 async function write(commit,action,changes,revision){
   let result;
   try{result=await commit(action,changes);}
@@ -301,6 +399,40 @@ export async function runTool(name,args,data,commit){
       const change=reviewChange(data,args);
       const p=plan(data,'review',{changes:[change]},'',today,minute);
       return {...await write(commit,'review',p.changes,revision),id:args.id,status:args.status,posted:false};
+    }
+    case 'list_import_rules':return {...response,...importRuleList(data,args)};
+    case 'preview_import_rule':return {...response,...importRulePreview(data,args,today,minute)};
+    case 'save_import_rule':{
+      const old=args.id?(data.importRules||[]).find(rule=>rule.id===args.id):null;
+      if(args.id)check(old,'未找到该导入规则，请用 list_import_rules 重新查询。');
+      let rule;
+      if(old){
+        rule=defaultRuleInput(ruleValue(old));
+        for(const [key,value] of Object.entries(args.rule))if(value!==undefined)rule[key]=value;
+        rule.result=args.rule.result===undefined?{...(old.result||{})}:{...(old.result||{}),...args.rule.result};
+      }else rule=defaultRuleInput(args.rule);
+      const p=plan(data,'rule',{revision:data.revision,op:old?'update':'create',...(old?{id:old.id}:{}),rule},
+        'QZ-'+crypto.randomUUID(),today,minute);
+      const saved=await write(commit,'rule',p.changes,revision);
+      const value=p.changes.find(change=>change.kind==='rule').value;
+      return {...response,...saved,id:value.id,created:!old,rule:ruleForView(data,value)};
+    }
+    case 'set_import_rule_enabled':{
+      const old=(data.importRules||[]).find(rule=>rule.id===args.id);
+      check(old,'未找到该导入规则，请用 list_import_rules 重新查询。');
+      if(Boolean(old.enabled)===args.enabled)
+        return {...response,saved:false,changed:false,id:old.id,enabled:Boolean(old.enabled),rule:ruleForView(data,old)};
+      const p=plan(data,'rule',{revision:data.revision,op:'toggle',id:old.id},'',today,minute);
+      const saved=await write(commit,'rule',p.changes,revision);
+      const value=p.changes.find(change=>change.kind==='rule').value;
+      return {...response,...saved,changed:true,id:value.id,enabled:value.enabled,rule:ruleForView(data,value)};
+    }
+    case 'delete_import_rule':{
+      const old=(data.importRules||[]).find(rule=>rule.id===args.id);
+      check(old,'未找到该导入规则，请用 list_import_rules 重新查询。');
+      const p=plan(data,'rule',{revision:data.revision,op:'delete',id:old.id},'',today,minute);
+      const saved=await write(commit,'rule',p.changes,revision);
+      return {...response,...saved,deleted:true,id:old.id,name:safeMax(old.name,60)};
     }
     case 'preview_entry':
     case 'save_entry':{

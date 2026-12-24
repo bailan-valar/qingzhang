@@ -149,3 +149,25 @@ class DialogRoutingTest(unittest.TestCase):
             self.assertEqual(self.api.call.call_args_list,[
                 call('preview',self.body),call('manual',self.body),call('data',retry=True)])
             self.assertEqual(list(self.home.rglob('*.json')),[])
+
+    def test_rules_can_be_read_and_created_through_the_device_client(self):
+        rule={'name':'停车费','enabled':True,'source':'支付宝导入','priority':100,'direction':'支出',
+              'partyMode':'','party':'','keywords':['停车'],'exclude':[],'apply':'fill',
+              'result':{'type':'支出','memo':'停车费'}}
+        existing={'id':'QZ-rule','createdAt':'2025-01-01 00:00','updatedAt':'2025-01-01 00:00',**rule}
+        self.data['importRules']=[existing]
+        self.api.call.return_value=self.data
+        listing=self.cli('remote','rules','--search','停车')
+        self.assertEqual(listing[-1],{'matched':1,'displayed':1})
+        self.assertEqual(listing[1]['id'],'QZ-rule')
+        self.assertEqual(listing[1]['keywords'],['停车'])
+        self.assertEqual(self.cli('remote','rules','--id','missing')[-1],{'matched':0,'displayed':0})
+        self.api.call.reset_mock()
+        body={'revision':9,'op':'create','rule':rule}
+        self.api.call.side_effect=[{'ok':True,'revision':10,'id':'QZ-new'},
+                                   dict(self.data,revision=10,importRules=[existing,{'id':'QZ-new',**rule}])]
+        saved=self.cli('remote','rule','--write',body=body)
+        self.assertEqual(saved[0],{'ok':True,'revision':10,'id':'QZ-new'})
+        self.assertEqual(self.api.call.call_args_list,[call('rule',body),call('data',retry=True)])
+        with self.assertRaisesRegex(ValueError,'write'):
+            self.cli('remote','rule',body=body)

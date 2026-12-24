@@ -681,7 +681,7 @@ function importRuleWords(value, label) {
 
 // Rules only suggest values for the owner's live intake records. They never
 // post a ledger row, and a rule hit is not evidence that the guess is true.
-function importRuleMatches(rule, row) {
+export function importRuleMatches(rule, row) {
   if (!rule.enabled) return false;
   if (rule.source && rule.source !== row.source) return false;
   if (rule.direction && rule.direction !== row.kind) return false;

@@ -2,7 +2,7 @@ import {unpack} from './workspace.mjs';
 import {tools, runTool} from './plugin-tools.mjs';
 
 const versions=['2025-11-25','2025-06-18','2025-03-26','2024-11-05'];
-const scopes=['ledger.read','ledger.write','review.write'];
+const scopes=['ledger.read','ledger.write','review.write','rule.write'];
 const redirect=/^https:\/\/chatgpt\.com\/(?:connector_platform_oauth_redirect|connector\/oauth\/[a-zA-Z0-9_-]{1,180})$/;
 const safeBody=o=>!!o&&typeof o==='object'&&!Array.isArray(o);
 const textMatch=(pattern,x)=>typeof x==='string'&&pattern.test(x);
@@ -116,11 +116,13 @@ async function mcp(message,auth,site,rpc){
   if(!required.every(s=>granted.has(s)))return challenge(403);
   const data=unpack(snapshot);
   delete data.accountEmail;
-  const action={save_entry:'manual',save_review:'review'}[tool.name];
+  const action={save_entry:'manual',save_review:'review',save_import_rule:'rule',
+    set_import_rule_enabled:'rule',delete_import_rule:'rule'}[tool.name];
+  const writeScope={manual:'ledger.write',review:'review.write',rule:'rule.write'}[action];
   let attempted=false,blocked=false;
   const commit=async (op,changes)=>{
     if(attempted||!action||op!==action||tool.annotations.readOnlyHint||
-       !granted.has(op==='manual'?'ledger.write':'review.write'))throw Error('未授权此项变更。');
+       !writeScope||!granted.has(writeScope))throw Error('未授权此项变更。');
     attempted=true;
     const response=await rpc('qz_plugin_commit',{...binding,p_owner:snapshot.owner,p_session:snapshot.sessionId,
       p_revision:snapshot.revision,p_action:op,p_changes:changes});

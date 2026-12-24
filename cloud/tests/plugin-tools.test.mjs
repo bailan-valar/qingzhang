@@ -5,9 +5,9 @@ import {CategoryTree} from '../domain/categories.mjs';
 
 function fixture(){
   const data={revision:7,ledger:[],imports:[],categories:[],accountPrefs:[],accountBases:[],
-    review:{notes:{},warning:''},accountEmail:'private@example.invalid',owner:'private-owner',token:'private-token'};
+    review:{notes:{},warning:''},importRules:[],accountEmail:'private@example.invalid',owner:'private-owner',token:'private-token'};
   const calls=[];
-  const commit=async(action,changes)=>{calls.push({action,changes});return {ok:true,revision:8};};
+  const commit=async(action,changes)=>{calls.push({action,changes});return {ok:true,revision:data.revision+1};};
   const run=(name,args={},callback=commit)=>runTool(name,args,data,callback);
   const tree=new CategoryTree(data);
   const food=tree.sibling('支出','','吃').id,salary=tree.sibling('收入','','工资').id;
@@ -40,19 +40,20 @@ test('MCP supports custom owned books without disclosing membership or opening r
 });
 
 test('MCP tools have unique names, closed schemas and least-privilege OAuth scopes',()=>{
-  assert.equal(tools.length,9);
+  assert.equal(tools.length,14);
   assert.equal(new Set(tools.map(t=>t.name)).size,tools.length);
   for(const tool of tools){
     assert.match(tool.name,/^[a-z_]+$/);
     assert.ok(tool.title&&tool.description);
     assert.equal(tool.inputSchema.additionalProperties,false);
     if(tool.inputSchema.properties.entry)assert.equal(tool.inputSchema.properties.entry.additionalProperties,false);
-    const extra={save_entry:'ledger.write',save_review:'review.write'}[tool.name];
+    const extra={save_entry:'ledger.write',save_review:'review.write',
+      save_import_rule:'rule.write',set_import_rule_enabled:'rule.write',delete_import_rule:'rule.write'}[tool.name];
     assert.deepEqual(tool.securitySchemes,[{type:'oauth2',scopes:extra?['ledger.read',extra]:['ledger.read']}]);
     assert.equal(tool.annotations.readOnlyHint,!extra);
     assert.equal(tool.annotations.openWorldHint,false);
     assert.equal(tool.annotations.idempotentHint,!extra);
-    assert.equal(tool.annotations.destructiveHint,tool.name==='save_review');
+    assert.equal(tool.annotations.destructiveHint,['save_review','delete_import_rule'].includes(tool.name));
   }
 });
 
@@ -293,6 +294,104 @@ test('save_review assigns an income book without turning it into an expense purp
   assert.equal(edit.categoryId,salary);
   await assert.rejects(run('save_review',{...review,book:'公司代报销',categoryId:salary}),/公司代报销/);
   assert.equal(calls.length,1);
+});
+
+test('MCP import-rule tools list, preview, save, enable/disable and delete without posting',async()=>{
+  const {run,data,calls,food}=fixture();
+  data.imports=[
+    {id:11,scope:'live',status:'待审核',source:'支付宝导入',kind:'支出',date:'2020-02-01',time:'10:00',amount:500,party:'模拟停车场',product:'停车缴费'},
+    {id:12,scope:'live',status:'待审核',source:'微信导入',kind:'支出',date:'2020-02-01',time:'11:00',amount:800,party:'模拟停车场',product:'停车缴费'},
+    {id:13,scope:'live',status:'已入账',source:'支付宝导入',kind:'支出',date:'2020-02-02',time:'09:00',amount:500,party:'模拟停车场',product:'停车缴费'},
+    {id:14,scope:'test',status:'待审核',source:'支付宝导入',kind:'支出',date:'2020-02-01',time:'09:00',amount:500,party:'模拟停车场',product:'停车缴费'},
+  ];
+  const draft={name:'支付宝 · 停车费',source:'支付宝导入',direction:'支出',keywords:['停车'],apply:'fill',
+    result:{type:'支出',categoryId:food,memo:'停车费'}};
+  const preview=await run('preview_import_rule',{rule:draft});
+  assert.equal(preview.saved,false);
+  assert.equal(preview.draft,true);
+  assert.equal(preview.matched,1);
+  assert.equal(preview.sample[0].id,11);
+  assert.equal(preview.sample[0].amountYuan,'5.00');
+  assert.equal(calls.length,0);
+  assert.equal((await run('list_import_rules')).matched,0);
+
+  const created=await run('save_import_rule',{revision:7,confirm:true,rule:draft});
+  assert.equal(created.saved,true);
+  assert.equal(created.revision,8);
+  assert.equal(created.created,true);
+  assert.equal(created.rule.name,draft.name);
+  assert.equal(created.rule.pendingMatches,1);
+  assert.equal(calls.length,1);
+  assert.equal(calls[0].action,'rule');
+  assert.equal(calls[0].changes.length,1);
+  assert.equal(calls[0].changes[0].kind,'rule');
+  assert.equal(calls[0].changes[0].value.keywords[0],'停车');
+  assert.equal(calls[0].changes[0].value.result.categoryId,food);
+  const saved=calls[0].changes[0].value;
+  data.importRules=[saved];
+  data.revision=8;
+  const listed=await run('list_import_rules',{search:'停车'});
+  assert.equal(listed.matched,1);
+  assert.equal(listed.items[0].id,saved.id);
+  assert.equal(listed.items[0].categoryPath,'吃');
+  assert.equal(listed.items[0].pendingMatches,1);
+  assert.equal(listed.items[0].keywords[0],'停车');
+  assert.equal((await run('list_import_rules',{enabled:false})).matched,0);
+  const byId=await run('preview_import_rule',{id:saved.id});
+  assert.equal(byId.matched,1);
+  assert.equal(byId.sample[0].id,11);
+
+  const updated=await run('save_import_rule',{id:saved.id,revision:8,confirm:true,
+    rule:{priority:250,result:{advice:'仍需核对用途'}}});
+  assert.equal(calls.length,2);
+  const edited=calls[1].changes[0].value;
+  assert.equal(edited.priority,250);
+  assert.equal(edited.name,draft.name);
+  assert.equal(edited.result.categoryId,food);
+  assert.equal(edited.result.memo,'停车费');
+  assert.equal(edited.result.advice,'仍需核对用途');
+  assert.equal(updated.rule.result.advice,'仍需核对用途');
+  data.importRules=[edited];
+  data.revision=9;
+
+  const disabled=await run('set_import_rule_enabled',{id:saved.id,enabled:false,revision:9,confirm:true});
+  assert.equal(disabled.changed,true);
+  assert.equal(disabled.enabled,false);
+  assert.equal(calls.length,3);
+  const afterDisable=calls[2].changes[0].value;
+  data.importRules=[afterDisable];
+  data.revision=10;
+  assert.equal(afterDisable.enabled,false);
+  assert.equal((await run('list_import_rules',{enabled:false})).items[0].pendingMatches,0);
+  const same=await run('set_import_rule_enabled',{id:saved.id,enabled:false,revision:10,confirm:true});
+  assert.equal(same.changed,false);
+  assert.equal(same.saved,false);
+  assert.equal(calls.length,3);
+  const deleted=await run('delete_import_rule',{id:saved.id,revision:10,confirm:true});
+  assert.equal(deleted.deleted,true);
+  assert.equal(deleted.revision,11);
+  assert.equal(calls.length,4);
+  assert.equal(calls[3].changes[0].value,null);
+  assert.deepEqual(data.ledger,[]);
+  assert.equal(calls.every(call=>call.action==='rule'),true);
+});
+
+test('MCP import-rule tools reject unconfirmed, stale and malformed changes',async()=>{
+  const {run,calls}=fixture();
+  const rule={name:'测试规则',keywords:['停车'],result:{advice:'请核对'}};
+  for(const [name,args] of [
+    ['save_import_rule',{revision:7,rule}],
+    ['save_import_rule',{revision:7,confirm:true,rule:{...rule,keywords:[]}}],
+    ['save_import_rule',{revision:6,confirm:true,rule}],
+    ['save_import_rule',{revision:7,confirm:true,rule:{...rule,keywords:'停车'}}],
+    ['save_import_rule',{revision:7,confirm:true,rule:{...rule,unknown:true}}],
+    ['preview_import_rule',{}],
+    ['preview_import_rule',{id:'x',rule}],
+  ])await assert.rejects(run(name,args),/参数|版本|至少|请提供|规则/);
+  await assert.rejects(run('set_import_rule_enabled',{id:'missing',enabled:false,revision:7,confirm:true}),/未找到/);
+  await assert.rejects(run('delete_import_rule',{id:'missing',revision:7,confirm:true}),/未找到/);
+  await assert.rejects(run('delete_import_rule',{id:'missing',revision:7,confirm:false}),/参数|版本/);
+  assert.equal(calls.length,0);
 });
 
 test('conflict and uncertain saves neither retry nor expose transport details',async()=>{

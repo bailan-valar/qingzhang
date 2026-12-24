@@ -21,7 +21,7 @@
 
 ### ChatGPT 插件
 
-可选的[远程 MCP 接口](cloud/README.md#chatgpt-插件可选)支持在 ChatGPT 里查询、预览记账、确认保存和处理单条核对意见。使用青账账号登录授权，在「数据管理 → ChatGPT 连接」查看权限和撤销连接。
+可选的[远程 MCP 接口](cloud/README.md#chatgpt-插件可选)支持在 ChatGPT 里查询、预览记账、确认保存、处理单条核对意见，以及查看、试算和管理导入规则。使用青账账号登录授权，在「数据管理 → ChatGPT 连接」查看权限和撤销连接。
 
 ## 独立部署
 
@@ -38,7 +38,7 @@
    对话端导入 PDF 银行账单还需要 Python 依赖：`python -m pip install -r requirements.txt`（包含 `openpyxl` 和 `pypdf`）。
 
 2. 在新的 Supabase 项目中依次执行 [001](cloud/supabase/migrations/001_ledger.sql) 和 [002](cloud/supabase/migrations/002_workspace.sql)。已安装 001 且未使用的旧站只执行 002。旧版有流水或未过期的预览时，002 会拒绝升级，详见[升级条件](cloud/README.md#1-安装或升级数据库)。
-3. 依次安装 [003](cloud/supabase/migrations/003_dialog.sql)、[账本共享迁移](cloud/supabase/migrations/20261223111218_book_sharing.sql)、[导入迁移](cloud/supabase/migrations/20261223232000_import.sql)、[账号状态迁移](cloud/supabase/migrations/20261223234500_active_user.sql) 和[账单标签迁移](cloud/supabase/migrations/20261224001500_bill_tags.sql)、[往来模型迁移](cloud/supabase/migrations/20261224093000_claim_model.sql)、[往来补全迁移](cloud/supabase/migrations/20261224100500_bearer_action.sql) 和[导入规则迁移](cloud/supabase/migrations/20261224103000_import_rules.sql)。在 `qz-ledger` 上传 `index.ts`、`workspace.mjs`、`sharing.mjs`、`logic.mjs`、`categories.mjs`、`claims.mjs` 和 `tags.mjs`，启用 `verify_jwt` 并部署。设备和插件服务可选。
+3. 依次安装 [003](cloud/supabase/migrations/003_dialog.sql)、[账本共享迁移](cloud/supabase/migrations/20261223111218_book_sharing.sql)、[导入迁移](cloud/supabase/migrations/20261223232000_import.sql)、[账号状态迁移](cloud/supabase/migrations/20261223234500_active_user.sql) 和[账单标签迁移](cloud/supabase/migrations/20261224001500_bill_tags.sql)、[往来模型迁移](cloud/supabase/migrations/20261224093000_claim_model.sql)、[往来补全迁移](cloud/supabase/migrations/20261224100500_bearer_action.sql) 和[导入规则迁移](cloud/supabase/migrations/20261224103000_import_rules.sql) 和[插件规则授权迁移](cloud/supabase/migrations/20261224105000_plugin_rules.sql)。在 `qz-ledger` 上传 `index.ts`、`workspace.mjs`、`sharing.mjs`、`logic.mjs`、`categories.mjs`、`claims.mjs` 和 `tags.mjs`，启用 `verify_jwt` 并部署。设备和插件服务可选。
 4. 选择 Cloudflare Pages 直接上传或 Workers 命令行发布。[cloud/ui](cloud/ui) 包含静态文件，Pages 上传包另含 API 入口和路由。请仅发布构建产物。
 5. 设置 Supabase Site URL，完成注册、登录和密码重置验收。团队外邮箱收信需要配置自有 SMTP。短期试用可按[免验证注册说明](cloud/README.md#临时免验证注册)同时调整站点和 Supabase，找回密码仍需邮件。
 

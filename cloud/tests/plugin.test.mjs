@@ -9,7 +9,7 @@ const site='https://ledger.example.com',resource=site+'/mcp';
 const env={QZ_PLUGIN_ORIGIN:site,SUPABASE_URL:'https://isolated.supabase.co',
   SUPABASE_PUBLISHABLE_KEY:'sb_publishable_simulated',AUTH_LIMIT:{limit:async()=>({success:true})}};
 const callback='https://chatgpt.com/connector_platform_oauth_redirect';
-const scope='ledger.read ledger.write review.write';
+const scope='ledger.read ledger.write review.write rule.write';
 const random=()=>randomBytes(32).toString('base64url');
 const client_id='qzp_'+random(),state=random();
 const marker=randomUUID(),webToken=random();
@@ -56,8 +56,8 @@ test('MCP discovery, initialization, annotations and bearer challenge without we
   assert.equal(start.result.protocolVersion,'2025-06-18');
   assert.equal((await send('/mcp',{jsonrpc:'2.0',method:'notifications/initialized'})).status,202);
   const {result}=await (await send('/mcp',msg('tools/list'))).json();
-  assert.equal(result.tools.length,9);
-  assert.equal(result.tools.filter(t=>!t.annotations.readOnlyHint).length,2);
+  assert.equal(result.tools.length,14);
+  assert.equal(result.tools.filter(t=>!t.annotations.readOnlyHint).length,5);
   for(const t of result.tools){
     assert.equal(t.inputSchema.additionalProperties,false);
     assert.equal(t.securitySchemes[0].type,'oauth2');
@@ -106,12 +106,21 @@ test('OAuth public traffic does not trust session IDs, raw digests, reused websi
   const res=await limited('/mcp',invoke('save_entry'),{Authorization:'Bearer qza_'+random()});
   assert.equal(res.status,403);
   assert.match(res.headers.get('WWW-Authenticate'),/insufficient_scope/);
+  const withoutRule=fixture(async op=>{
+    assert.equal(op,'qz_plugin_read');
+    return Response.json({scope:'ledger.read ledger.write review.write',sessionId:randomUUID(),owner:randomUUID(),records:[],revision:1});
+  });
+  const noRule=await withoutRule('/mcp',invoke('save_import_rule'),{Authorization:'Bearer qza_'+random()});
+  assert.equal(noRule.status,403);
+  assert.match(noRule.headers.get('WWW-Authenticate'),/rule\.write/);
 });
 
 // Full HTTP-to-PostgreSQL path, replacing only the network and PostgREST transport.
 if(process.argv.includes('--database'))test('Plugin grant, preview, single commit, readback, refresh and revocation',async()=>{
   await isolatedPG(async(sql,source)=>{
     sql(source('../supabase/migrations/004_plugin.sql'));
+    sql(source('../supabase/migrations/20261224103000_import_rules.sql'));
+    sql(source('../supabase/migrations/20261224105000_plugin_rules.sql'));
     const owner=randomUUID();
     sql(`insert into auth.users(id,email,email_confirmed_at) values ('${owner}','tester@example.invalid',now());
       insert into auth.sessions(id,user_id) values ('${owner}','${owner}');`);
@@ -168,6 +177,26 @@ if(process.argv.includes('--database'))test('Plugin grant, preview, single commi
     assert.equal((await (await use('save_entry',save)).json()).result.isError,true);
     assert.equal((await run('list_entries')).matched,1);
     assert.equal((await run('preview_entry',{entry})).duplicate.id,written.id);
+    const beforeRule=await run('list_import_rules');
+    assert.equal(beforeRule.matched,0);
+    const ruleDraft={name:'模拟停车提示',source:'支付宝导入',direction:'支出',keywords:['停车'],apply:'hint',
+      result:{type:'支出',categoryId:categories.items[0].id,advice:'请核对用途'}};
+    const ruleSaved=await run('save_import_rule',{rule:ruleDraft,revision:beforeRule.revision,confirm:true});
+    assert.equal(ruleSaved.created,true);
+    assert.equal(ruleSaved.revision,beforeRule.revision+1);
+    const ruleListed=await run('list_import_rules');
+    assert.equal(ruleListed.matched,1);
+    assert.equal(ruleListed.items[0].id,ruleSaved.id);
+    assert.equal(ruleListed.items[0].categoryPath,'日用购物');
+    const ruleDisabled=await run('set_import_rule_enabled',{id:ruleSaved.id,enabled:false,revision:ruleListed.revision,confirm:true});
+    assert.equal(ruleDisabled.enabled,false);
+    assert.equal(ruleDisabled.revision,ruleListed.revision+1);
+    const afterRuleDisable=await run('list_import_rules');
+    assert.equal(afterRuleDisable.items[0].enabled,false);
+    const ruleDeleted=await run('delete_import_rule',{id:ruleSaved.id,revision:afterRuleDisable.revision,confirm:true});
+    assert.equal(ruleDeleted.deleted,true);
+    assert.equal((await run('list_import_rules')).matched,0);
+    assert.equal((await run('list_entries')).matched,1,'import rules never post ledger rows');
     const refresh={grant_type:'refresh_token',refresh_token:tokens.refresh_token};
     const renewed=await (await exchange(refresh)).json();
     assert.equal((await exchange(refresh)).status,400);

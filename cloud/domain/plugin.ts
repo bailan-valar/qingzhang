@@ -3,7 +3,9 @@
 // checked in PostgreSQL at both the initial read and the final commit.
 import {pluginHandler} from './plugin.mjs';
 
-const site=Deno.env.get('QZ_PLUGIN_ORIGIN')||'https://example.invalid';
+// Prefer the project secret. The fallback keeps the deployed personal ledger's
+// current public MCP origin usable when that optional secret was not set.
+const site=Deno.env.get('QZ_PLUGIN_ORIGIN')||'https://finance.capdien.site';
 const origin=Deno.env.get('SUPABASE_URL');
 const key=JSON.parse(Deno.env.get('SUPABASE_SECRET_KEYS')||'{}').default
   ||Deno.env.get('SUPABASE_SERVICE_ROLE_KEY');
