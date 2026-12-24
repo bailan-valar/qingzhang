@@ -1,4 +1,5 @@
 """Read-only preparation of the personal ledger migration. No network client here."""
+import _bootstrap  # noqa: F401
 from contextlib import closing
 from datetime import datetime, timedelta, timezone
 from itertools import zip_longest

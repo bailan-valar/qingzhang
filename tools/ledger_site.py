@@ -1,4 +1,5 @@
 """Loopback-only web interface. Ledger writes go through the existing ledger CLI."""
+import _bootstrap  # noqa: F401
 import argparse
 import base64
 from contextlib import contextmanager
@@ -20,7 +21,7 @@ from ledger_site_data import load_data
 from ledger_site_review import read_review, save_review
 from plugin_bridge import TEST_FOLDER
 
-ROOT = Path(__file__).resolve().parent
+ROOT = Path(__file__).resolve().parent.parent
 DIST = ROOT / "sites" / "qingzhang" / "dist"
 REVIEW = ledger.VAULT.parent / "手机核账" / "支付宝对话核对单.md"
 TEST = ledger.HOME / "导入测试" / TEST_FOLDER

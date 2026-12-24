@@ -1,4 +1,5 @@
 """Reversible hints on pending import items. Drafts are never posting instructions."""
+import _bootstrap  # noqa: F401
 from datetime import date
 import json
 import re

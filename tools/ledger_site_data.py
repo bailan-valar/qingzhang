@@ -1,4 +1,5 @@
 """Read-only, JSON-safe projection of the local ledger and its two import catalogs."""
+import _bootstrap  # noqa: F401
 from collections import Counter
 import json
 import re

@@ -9,7 +9,7 @@ from contextlib import closing
 from pathlib import Path
 
 
-CLI = Path(__file__).resolve().with_name("ledger.py")
+CLI = Path(__file__).resolve().parent.parent / "ledger.py"
 MEAL = {"日期": "2025-04-06", "类型": "支出", "金额": "26.35", "支出用途": "个人日常支出",
         "一级分类": "吃", "账户": "钱包", "备注": "测试午餐"}
 
@@ -152,7 +152,7 @@ class LedgerTest(unittest.TestCase):
         self.assertEqual(self.sql("SELECT amount_cents FROM transactions"), [(2635,)])
 
     def test_alipay_origin_and_source_filters(self):
-        from test_alipay_reader import HEADER, row
+        from tests.test_alipay_reader import HEADER, row
         csv = self.home / "sample.csv"
         csv.write_bytes((HEADER+row()).encode("gb18030"))
         self.cli("alipay", str(csv), "--limit", "1", "--write")
@@ -225,7 +225,7 @@ class LedgerTest(unittest.TestCase):
         self.assertEqual(self.cli("check")["待更新"],[])
 
     def test_review_can_be_the_first_v1_post(self):
-        from test_alipay_reader import HEADER, row
+        from tests.test_alipay_reader import HEADER, row
         self.prepare_v1_fixture()
         source = self.home / "sample.csv"
         source.write_bytes((HEADER+row()).encode("utf-8"))

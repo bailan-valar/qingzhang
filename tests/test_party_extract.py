@@ -10,7 +10,7 @@ from party_extract import handle
 from plugin_bridge import _book
 from review_queue import stage
 from sources import ALIPAY, WECHAT
-from test_party_counts import csv_bytes, xlsx_bytes
+from tests.test_party_counts import csv_bytes, xlsx_bytes
 
 
 class PartyExtractTest(TestCase):

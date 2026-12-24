@@ -1,4 +1,5 @@
 """Read-only frequencies in already sampled exports. No raw rows leave this module."""
+import _bootstrap  # noqa: F401
 from collections import Counter, defaultdict
 import csv
 from io import BytesIO, StringIO

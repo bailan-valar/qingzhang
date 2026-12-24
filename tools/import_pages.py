@@ -1,4 +1,5 @@
 """Obsidian 导入记录库。正式和测试分别渲染，输出相对导入记录库的路径。"""
+import _bootstrap  # noqa: F401
 
 import re
 from pathlib import PureWindowsPath

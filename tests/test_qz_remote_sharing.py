@@ -12,7 +12,7 @@ from uuid import uuid4
 import ledger
 import qz_remote as remote
 import qz_supabase as client
-from test_qz_supabase import Reply, binding
+from tests.test_qz_supabase import Reply, binding
 
 
 class SharingTest(TestCase):

@@ -1,4 +1,5 @@
 """Extract one exact, unmasked counterparty from a previously sampled, verified file."""
+import _bootstrap  # noqa: F401
 from collections import defaultdict
 from datetime import datetime
 import hashlib

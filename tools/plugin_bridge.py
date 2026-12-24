@@ -1,4 +1,5 @@
 """Single-request JSON bridge for the desktop Obsidian import review view."""
+import _bootstrap  # noqa: F401
 from contextlib import closing
 from decimal import Decimal
 import json

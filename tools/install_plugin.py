@@ -1,10 +1,11 @@
 """Build and deploy the local desktop view to this user's main Obsidian vault."""
+import _bootstrap  # noqa: F401
 from pathlib import Path
 import json
 import subprocess
 import sys
 
-root = Path(__file__).resolve().parent
+root = Path(__file__).resolve().parent.parent
 src = root / "plugin"
 target = Path(r"E:\lifeos\main\.obsidian\plugins\personal-ledger-imports")
 

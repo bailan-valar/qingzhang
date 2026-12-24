@@ -1,4 +1,5 @@
 """青账 Supabase 对话入口。旧站客户端仅供显式调用的历史迁移工具使用。"""
+from tools import _bootstrap  # noqa: F401
 import argparse
 from collections import Counter, defaultdict
 from datetime import datetime, timedelta, timezone

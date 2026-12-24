@@ -1,4 +1,5 @@
 """File imports remain separate from posted transactions until a review decision."""
+from tools import _bootstrap  # noqa: F401
 from collections import Counter
 import json
 import re

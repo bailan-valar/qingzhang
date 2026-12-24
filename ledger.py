@@ -1,4 +1,5 @@
 """青账对话账本。默认使用 Supabase 主库，--home 仅供隔离测试。"""
+from tools import _bootstrap  # noqa: F401
 import argparse
 from contextlib import closing, contextmanager
 from decimal import Decimal

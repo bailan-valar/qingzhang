@@ -8,7 +8,7 @@ from unittest.mock import patch
 import ledger
 import plugin_bridge as bridge
 from review_queue import stage
-from test_plugin_bridge import example
+from tests.test_plugin_bridge import example
 
 
 def sample(n, party="测试餐馆", *, raw=None, **kw):

@@ -1,4 +1,5 @@
 """Read the dialogue review sheet and keep Site opinions in a separate Markdown table."""
+import _bootstrap  # noqa: F401
 
 from datetime import date
 from pathlib import Path

@@ -1,4 +1,5 @@
 """Prepare and confirm a checked set of ordinary merchant payments as one review."""
+import _bootstrap  # noqa: F401
 import hashlib
 import hmac
 import json

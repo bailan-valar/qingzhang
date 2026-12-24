@@ -153,7 +153,7 @@ class PartyConfirmTest(unittest.TestCase):
             req = self.save(1,2,draft=draft)
             card = bridge.handle({"op":"detail", "scope":"test", "batch":"WX-0001"})["items"][0]
             output = subprocess.check_output(["node","-e",script],input=json.dumps(card).encode("utf8"),
-                                             cwd=Path(__file__).parent/"plugin",timeout=10)
+                                             cwd=Path(__file__).resolve().parent.parent / "plugin",timeout=10)
             converted = json.loads(output)
             self.assertEqual(converted["original"], card["建议"])
             self.assertEqual(converted["line"], self.preview(req)["lines"][0]["分录"])

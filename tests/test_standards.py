@@ -20,7 +20,7 @@ class LedgerStandardsTest(unittest.TestCase):
         self.addCleanup(self.db.close)
         self.db.row_factory = sqlite3.Row
         self.db.execute("PRAGMA foreign_keys=ON")
-        self.db.executescript(Path(__file__).with_name("schema.sql").read_text(encoding="utf-8"))
+        self.db.executescript((Path(__file__).resolve().parent.parent / "schema.sql").read_text(encoding="utf-8"))
 
     def save(self, *items):
         with self.db:
