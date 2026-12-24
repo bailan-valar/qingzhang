@@ -221,5 +221,25 @@ test('owner ledger writes atomically include persisted claim, counterparty and l
  assert.equal(kinds.filter(k=>k==='ledger').length,1,'only the newly entered ledger row is written');
  const claim=commit.args.p_changes.find(c=>c.kind==='claim'&&c.key==='advance:adv-auto');
  assert.equal(claim.value.principal,1000);
- assert.equal(claim.value.status,'open');
+  assert.equal(claim.value.status,'open');
+});
+
+test('rule action commits private suggestion definitions through the workspace handler',async()=>{
+  const {send,calls}=setup();
+  const before=await send('data');
+  assert.deepEqual(before.data.importRules,[]);
+  const result=await send('rule',{revision:3,op:'create',rule:{
+    name:'停车提示',enabled:true,source:'',priority:10,direction:'支出',partyMode:'',
+    party:'',keywords:['停车'],exclude:['停车券'],apply:'hint',result:{type:'支出',advice:'请核对实际用途'},
+  }});
+  assert.equal(result.status,200);
+  assert.equal(result.data.revision,4);
+  assert.match(result.data.id,/^QZ-[a-f0-9-]{36}$/);
+  const commit=calls.find(call=>call.name==='qz_workspace_commit');
+  assert.ok(commit);
+  assert.equal(commit.args.p_action,'rule');
+  assert.equal(commit.args.p_changes.length,1);
+  assert.equal(commit.args.p_changes[0].kind,'rule');
+  assert.equal(commit.args.p_changes[0].key,result.data.id);
+  assert.deepEqual(commit.args.p_changes[0].value.result,{type:'支出',advice:'请核对实际用途'});
 });

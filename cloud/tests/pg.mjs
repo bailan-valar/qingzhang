@@ -45,4 +45,9 @@ await isolatedPG((sql,source)=>{
   sql(source('../supabase/migrations/20261224001500_bill_tags.sql'));
   sql(source('./tags.sql'));
   console.log('无限层级标签记录、标签分配动作与共享读取测试通过');
+  sql(source('../supabase/migrations/20261224093000_claim_model.sql'));
+  sql(source('../supabase/migrations/20261224100500_bearer_action.sql'));
+  sql(source('../supabase/migrations/20261224103000_import_rules.sql'));
+  assert.match(sql("select pg_get_constraintdef(oid) from pg_constraint where conname='workspace_records_kind_check'"), /'rule'/);
+  console.log('导入规则记录类型和 rule 动作迁移可安装');
 },{legacy:true});

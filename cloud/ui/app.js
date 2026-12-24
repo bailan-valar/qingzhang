@@ -57,7 +57,7 @@ const dot=(c)=>`<i class="dot" style="background:${c}"></i>`;
 const empty=(t='没有符合条件的记录')=>`<div class="empty">${icon('inbox',33)}${esc(t)}</div>`;
 const dateStr=d=>d.length>=10?`${+d.slice(5,7)}月${+d.slice(8,10)}日`:d;
 const cleanMemo=m=>(m||'').replace(/\s*〔微信原序号\s*\d+〕/g,'').trim();
-const names={home:'账本总览',rows:'收支明细',wallet:'账户管理',loans:'借还明细',dues:'往来',pie:'分类统计',books:'账本管理',categories:'分类管理',tags:'标签管理',brief:'报销管理',intake:'待整理',check:'测试核对',inbox:'导入记录',db:'数据管理'};
+const names={home:'账本总览',rows:'收支明细',wallet:'账户管理',loans:'借还明细',dues:'往来',pie:'分类统计',books:'账本管理',categories:'分类管理',tags:'标签管理',brief:'报销管理',intake:'待整理',check:'测试核对',inbox:'导入记录',rules:'导入规则',db:'数据管理'};
 const sharedViews=['home','rows','pie','books'];
 let view='home',span='',trend='支出',groupBy='category',filters={},pageno=1,showRows=[],activeList=[],pos=0,selected=new Set(),batch=null,reviewFormIds=[];
 const palette=['#138c78','#67c7ac','#eeb46a','#758fe0','#ac95da','#a6b9c0'];
@@ -91,7 +91,7 @@ function draw(){
  root.innerHTML=`<aside>
   <button class="logo" data-go="nav:home"><img src="/logo.svg" width="36" alt="">青账</button>
   <div id="book-scope">${db?bookScopeArea():''}</div>
-  <nav>${pages.map(nav).join('')}${shared?'':'<div class="navhead">账单整理</div>'+nav('intake')+nav('inbox')+nav('check')}</nav>
+  <nav>${pages.map(nav).join('')}${shared?'':'<div class="navhead">账单整理</div>'+nav('intake')+nav('inbox')+nav('rules')+(db.reviewRows?.length?nav('check'):'')}</nav>
   <div class="bottom">${shared?'':nav('db')}${QzCloud.identity()}
   <button class="profile" data-go="nav:${shared?'books':'db'}"><span class="avatar">${icon(shared?'household':'wallet',20)}</span><span><strong>${shared?'共享账本':'独立云账本'}</strong><small>云端版本 ${db.revision}</small></span>${icon('gear',17)}</button></div>
  </aside><div class="shade" data-go="menu"></div>
@@ -99,7 +99,7 @@ function draw(){
  ${db.shareId?'':'<button type="button" class="chat-open" data-go="chat" aria-haspopup="dialog" aria-controls="drawer">'+icon('spark',18)+'AI 对话</button>'}
  <div class="tools">${ib('refresh','刷新云端账本','sync')}
  ${finance?`<div class="period">${icon('cal',17)}${select('period',view==='rows'?[['all','全部年份'],...periods()]:periods(),view==='rows'&&filters.allYears?'all':span,'选择统计周期')}</div>`:''}
- ${view==='books'?(!shared&&db.books?btn('bookCreate','新建账本','primary','add'):''):view==='categories'?btn('ctNew','新增一级分类','primary','add'):view==='tags'?btn('tgNew','新增标签','primary','add'):view==='loans'?btn('crossNew','账户转账','primary','swap'):view==='wallet'?btn('accEdit','新增账户','primary','add'):view==='check'?btn('begin','逐笔核对','primary','check'):view==='inbox'?btn('importPick','导入账单','primary','upload'):view==='db'?btn('snapshot','导出备份','primary','file'):canPost()?btn('new','记一笔','primary','add'):''}</div></header>
+  ${view==='books'?(!shared&&db.books?btn('bookCreate','新建账本','primary','add'):''):view==='categories'?btn('ctNew','新增一级分类','primary','add'):view==='tags'?btn('tgNew','新增标签','primary','add'):view==='loans'?btn('crossNew','账户转账','primary','swap'):view==='wallet'?btn('accEdit','新增账户','primary','add'):view==='check'?btn('begin','逐笔核对','primary','check'):view==='inbox'?btn('importPick','导入账单','primary','upload'):view==='rules'?btn('irNew','新建规则','primary','add'):view==='db'?btn('snapshot','导出备份','primary','file'):canPost()?btn('new','记一笔','primary','add'):''}</div></header>
  ${shared?sharedBanner(shared):''}
  ${[...db.warnings,db.review.warning].filter(Boolean).map(s=>`<div class="warn">${esc(s)}</div>`).join('')}
  <section id="stage"></section></main>`;
@@ -107,7 +107,7 @@ function draw(){
 }
 function stage(){
  const a=view==='rows'&&filters.allYears?db.ledger:db.ledger.filter(r=>r.date.startsWith(span));
- const page=({home:()=>overview(a),wallet:accountPage,loans:()=>loanPage(),dues:duePage,pie:()=>stats(a),rows:()=>ledgerList(a),books:bookManagement,categories:categoryManager,tags:tagManager,brief:()=>advances(a),intake:intakePage,check:queue,inbox:importsPage,db:dataPage})[view]();
+  const page=({home:()=>overview(a),wallet:accountPage,loans:()=>loanPage(),dues:duePage,pie:()=>stats(a),rows:()=>ledgerList(a),books:bookManagement,categories:categoryManager,tags:tagManager,brief:()=>advances(a),intake:intakePage,check:queue,inbox:importsPage,rules:irPage,db:dataPage})[view]();
  $('#stage').innerHTML=accountScopeNotice()+page;
 }
 function overview(rows){
@@ -117,9 +117,9 @@ function overview(rows){
  return `<div class="grid">
  ${selectedBooks.size?bookBalance(a,full):`<article class="balance"><div class="btxt">${full?'年度':'本月'}结余 <span>（元）</span></div><div class="big">${yuan(earn-spent)}</div>
  <div class="pair">${[['收入',earn,'earn'],['净支出',spent,'pay']].map(([key,n,ic])=>`<button data-go="kind:${key}"><span><i class="arrow ${ic}">${icon(ic,14)}</i>${key}</span><strong>${yuan(n)}</strong></button>`).join('')}</div></article>`}
- ${db.shareId?sharedOverview(a):`<article class="progress"><div class="cardtitle"><h2>${selectedBooks.size?'全部核对进度':'核对进度'}</h2>${btn('nav:check','继续核对','action')}</div>
+ ${db.shareId?sharedOverview(a):db.reviewRows?.length?`<article class="progress"><div class="cardtitle"><h2>${selectedBooks.size?'全部核对进度':'核对进度'}</h2>${btn('nav:check','继续核对','action')}</div>
  <div class="meters">${[['待核对',p,'#eda94f'],['已核对',d,'#159782'],[nums['已标记']?'待查与标记':'待查',h,'#9baec3']].map(([k,n,c])=>`<button data-go="review:${k}"><span>${dot(c)}${k}</span><strong>${n}<small> 笔</small></strong></button>`).join('')}</div>
- <div class="bar" aria-label="核对进度"><i style="background:#eda94f;width:${100*p/t}%"></i><i style="background:#159782;width:${100*d/t}%"></i><i style="background:#9baec3;width:${100*h/t}%"></i></div></article>`}
+ <div class="bar" aria-label="核对进度"><i style="background:#eda94f;width:${100*p/t}%"></i><i style="background:#159782;width:${100*d/t}%"></i><i style="background:#9baec3;width:${100*h/t}%"></i></div></article>`:intakeOverviewCard()}
  ${trendPanel(a)}${ring(a,'category')}
  <article class="wide recent"><div class="cardtitle"><h2>最近流水</h2>${btn('nav:rows','查看全部','link')}</div>${ledgerTable(a.slice(0,6))}</article></div>`;
 }
@@ -258,13 +258,14 @@ function importsPage(){
  ${table(['导入批次','来源','目标库','导入时间','读取','重复','新增'],arr.map(b=>`<tr tabindex="0" data-go="batch:${db.batches.indexOf(b)}"><td><div class="subject"><div><strong>${esc(b.id)}</strong><small>${esc(b.source)} · ${b.scope==='test'?'测试库':'正式导入库'} · ${+b.total} 笔</small></div></div></td><td>${sourceMark(b.source)}</td><td>${tag(b.scope==='test'?'测试库':'正式导入库',b.scope==='test'?'amber':'green')}</td><td>${esc(b.date||'—')}</td><td>${+b.total}</td><td>${b.total-b.added}</td><td class="num">+${+b.added}</td></tr>`).join(''),'batchtable')}<input type="file" id="importFile" accept=".xlsx,.xlsm,.csv" hidden></article>`;
 }
 function dataPage(){
+ const intakePending=(db.imports||[]).filter(r=>r.scope==='live'&&r.status==='待审核').length;
  return `<div class="datawide"><article><div class="cardtitle"><h2>独立云账本</h2>${tag('云端版本 '+db.revision,'green')}</div>
  ${db.accountEmail?`<p class="qz-address">当前账号　${esc(db.accountEmail)}</p>`:''}
  <p>确认记账、保存账户和提交核对意见时自动同步到当前账号。其他设备登录同一账号后，点击刷新查看最新进度。云端与本机账本分开。</p>
- <div class="dataCounts"><div>已入账流水<b>${db.ledger.length} 笔</b></div><div>导入批次<b>${db.batches.length} 个</b></div><div>支付宝核对单<b>${db.reviewRows.length} 笔</b></div></div>
- <div class="actions">${btn('nav:check','继续核对','primary','check')}${btn('nav:inbox','查看导入记录','border','inbox')}${btn('refresh','刷新数据','border','sync')}${btn('logout','退出登录','link')}</div></article>
+ <div class="dataCounts"><div>已入账流水<b>${db.ledger.length} 笔</b></div><div>导入批次<b>${db.batches.length} 个</b></div>${db.reviewRows.length?`<div>旧测试核对单<b>${db.reviewRows.length} 笔</b></div>`:`<div>待审核导入<b>${intakePending} 条</b></div>`}</div>
+ <div class="actions">${btn('nav:intake','去待整理','primary','check')}${db.reviewRows.length?btn('nav:check','旧测试核对','border','check'):''}${btn('nav:inbox','查看导入记录','border','inbox')}${btn('refresh','刷新数据','border','sync')}${btn('logout','退出登录','link')}</div></article>
  <article><div class="cardtitle"><h2>ChatGPT 连接</h2><a href="/plugin.html" class="action">管理连接</a></div><p>查看青账的 MCP 地址和连接步骤，检查已授权的权限或撤销连接。</p></article>
- <article><h2>账本备份</h2><p>点击右上方「导出备份」可将当前版本的账户、流水、导入明细、批次和核对意见下载为 JSON 文件。文件包含私人财务信息，请妥善保管。</p></article>
+ <article><h2>账本备份</h2><p>点击右上方「导出备份」可将当前版本的账户、流水、导入明细、导入规则、批次和核对意见下载为 JSON 文件。文件包含私人财务信息，请妥善保管。</p></article>
  <article><h2>统计口径</h2><p>收支统计只含正式流水。净支出已扣除原消费的关联退款。记为收支的转账分别计入转出账本支出和转入账本收入。借款、还款和内部转账不计收支。公司垫付及报销回款单独跟踪，账本结余不代表银行卡余额。</p><p>审核编号只在各自导入库内有效。键盘按 Ctrl + ↓ 查看下一笔，按 Esc 关闭详情。</p></article></div>`;
 }
 
@@ -488,6 +489,7 @@ async function doSubmit(form,next=false,clearReview=false){
  if(busy)return;
  const typ=form.dataset.purpose;
  if(typ==='intake')return intakePost(form).catch(errorMsg);
+ if(typ==='rule')return irSave(form).catch(errorMsg);
  let data=clearReview&&typ==='review'?{status:'清除'}:Object.fromEntries(new FormData(form));
  if(typ==='billTags')data={ids:tagAssignIds.slice(),tagIds:[...form.querySelectorAll('input[name="tagIds"]:checked')].map(e=>e.value)};
  if(typ==='review'&&!data.status){
@@ -593,6 +595,7 @@ async function act(command){
  const [k,v,other]=command.split(':');
  if(busy)return;
  if(k.startsWith('ai'))return assistAction(k);
+ if(k.startsWith('ir'))return irAction(k,v);
  if(k==='clearReview'){
   const form=$('#panel[data-purpose="review"]');
   if(form&&confirm('清除本笔已保存的核对意见并放弃当前修改？原始记录和对话答复会保留。'))await doSubmit(form,false,true);
@@ -779,7 +782,7 @@ window.addEventListener('beforeunload',e=>{if(dirty||(busy&&dlg.open)){e.prevent
 function launchBoard(params){
  setDefault();
  readBookScope(params);
- const views=new Map([['stats','pie'],['books','books'],['accounts','wallet'],['loans','loans'],['categories','categories'],['tags','tags']]);
+ const views=new Map([['stats','pie'],['books','books'],['accounts','wallet'],['loans','loans'],['categories','categories'],['tags','tags'],['rules','rules']]);
  navigate(views.get(params.get('view'))||'home');
 }
 QzCloud.start();

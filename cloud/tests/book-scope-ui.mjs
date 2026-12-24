@@ -203,7 +203,10 @@ async function run(browser){
  // Account-wide pages explain their scope inside their own content, not below
  // the book picker, and keep the saved selection. Only the compact trigger is
  // shown until the dropdown is opened.
- const accountWideNotes={brief:'公司报销按账号管理',intake:'待整理按账号查看',db:'整库备份按账号导出',check:'核对中心按账号查看',inbox:'导入记录按账号查看'};
+ // 测试核对 only exists while legacy test-zone review notes remain. After the
+   // test-to-live promotion it is intentionally absent from the navigation.
+ const accountWideNotes={brief:'公司报销按账号管理',intake:'待整理按账号查看',db:'整库备份按账号导出',inbox:'导入记录按账号查看'};
+   if(await page.locator('aside [data-go="nav:check"]').count())accountWideNotes.check='核对中心按账号查看';
  for(const [accountView,note] of Object.entries(accountWideNotes)){
   await nav(page,accountView);
   await page.locator('#stage > .bk-scope-note').getByText(note).waitFor();

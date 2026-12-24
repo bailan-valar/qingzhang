@@ -5,7 +5,7 @@ const RESET = '__Host-qz-recovery';
 const PKCE = '__Host-qz-pkce';
 const TAB = 'X-Qingzhang-Session';
 const authActions = ['signup','login','forgot','resend','reset'];
-const businessActions=['data','preview','manual','review','account','company','category','classify','book','manage','import','tag','tagging','claim','bearer'];
+const businessActions=['data','preview','manual','review','account','company','category','classify','book','manage','import','rule','tag','tagging','claim','bearer'];
 const mutations=businessActions.filter(action=>!['data','preview'].includes(action));
 const limit = 16 * 1024;
 

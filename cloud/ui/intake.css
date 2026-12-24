@@ -15,6 +15,10 @@
 .intake-table td{height:66px;vertical-align:middle}
 .intake-issues{margin:12px 0;padding:11px 13px;border-radius:10px;background:#fff8e7;color:#725416}
 .intake-issues p{margin:5px 0 0;line-height:1.55;overflow-wrap:anywhere}
+.intake-legacy summary{cursor:pointer;font-weight:600}
+.intake-legacy-item{padding:7px 0 2px;border-top:1px dashed rgba(114,84,22,.24);margin-top:7px}
+.intake-legacy-item b{font-weight:600}
+.intake-legacy-item p{margin:3px 0 0}
 .intake-resolution{margin:12px 0;padding:11px 13px;border-radius:10px;background:#f1f6f6;border:1px solid var(--border);line-height:1.6}
 .intake-resolution b{display:block;color:var(--green)}
 .intake-resolution p{margin:4px 0 0}

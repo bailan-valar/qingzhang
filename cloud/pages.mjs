@@ -20,7 +20,7 @@ try{
 const dist=join(root,'dist');
 const staging=join(root,'.wrangler');
 const output=join(staging,'pages-release');
-const assets=["accounts.css","accounts.js","app.js","art.svg","assistant.css","assistant.js","bill-import.js","books.css","books.js","management.css","management.js","categories.css","categories.js","category-stats.css","category-stats.js","claims.css","claims.js","dues.js","data.js","intake.css","intake.js","logo.svg","similarity.js","style.css","transfers.css","transfers.js","index.html","cloud.css","cloud.js","confirm.html","confirm.js","plugin.html","plugin.js","plugin.css","tags.css","tags.js","_headers"];
+const assets=["accounts.css","accounts.js","app.js","art.svg","assistant.css","assistant.js","bill-import.js","books.css","books.js","management.css","management.js","categories.css","categories.js","category-stats.css","category-stats.js","claims.css","claims.js","dues.js","data.js","intake.css","intake.js","rules.css","rules.js","logo.svg","similarity.js","style.css","transfers.css","transfers.js","index.html","cloud.css","cloud.js","confirm.html","confirm.js","plugin.html","plugin.js","plugin.css","tags.css","tags.js","_headers"];
 
 async function folder(path,create=false) {
   if(create)await mkdir(path,{recursive:true});

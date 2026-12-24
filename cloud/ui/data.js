@@ -40,6 +40,8 @@ function bindData(data){
  if(data.tags!==undefined&&!Array.isArray(data.tags))throw Error('数据不完整，请刷新重试。');
  data.warnings??=[];
  data.tags??=[];
+  data.importRules??=[];
+  if(!Array.isArray(data.importRules))throw Error('数据不完整，请刷新重试。');
  data.ledger.sort(compareDate);data.imports.sort(compareDate);
  data.catalog=new Map(data.imports.map(r=>[primaryKey(r),r]));
  data.bank=new Map(data.ledger.map(r=>[r.id,r]));
@@ -62,9 +64,9 @@ function saveBlob(name,txt,type='application/json'){
  a.href=url;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(url),5000);
 }
 function snapshotObject(){
- const {ledger,imports,batches,review,tags=[],accountBases=[],accountPrefs=[]}=db;
- const books=db.books?.map(({id,name,purpose})=>({id,name,purpose}));
- return {format:'qingzhang-1',revision:db.revision,books,categories:db.categories||[],tags,accountBases,accountPrefs,ledger,imports:imports.map(({review,...row})=>row),batches,review,warnings:[]};
+  const {ledger,imports,batches,review,tags=[],accountBases=[],accountPrefs=[],importRules=[]}=db;
+  const books=db.books?.map(({id,name,purpose})=>({id,name,purpose}));
+  return {format:'qingzhang-1',revision:db.revision,books,categories:db.categories||[],tags,importRules,accountBases,accountPrefs,ledger,imports:imports.map(({review,...row})=>row),batches,review,warnings:[]};
 }
 function snapshot(){
  saveBlob('青账-'+chinaDay()+'.json',JSON.stringify(snapshotObject()));

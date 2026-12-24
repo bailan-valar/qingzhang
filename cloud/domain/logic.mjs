@@ -301,7 +301,7 @@ function manual(data, action, body, id, today, now = '23:59') {
 }
 
 const importDraftFields = ['type', 'purpose', 'book', 'categoryId', 'account', 'memo', 'party', 'project', 'company', 'originalId'];
-const importDraftTypes = ['支出', '收入', '退款', '报销回款'];
+const importDraftTypes = ['支出', '收入', '退款', '报销回款', 'ai往来'];
 const triageStages = ['待整理', '待补充', '待确认', '挂起待查'];
 
 function importLive(data, id) {
@@ -395,7 +395,10 @@ function postImported(data, body, id, today, now = '23:59') {
   check(item.status === '待审核', '该记录不是待审核状态，请刷新后重试。');
   const tree = new CategoryTree(data);
   const { row, revised } = prepareEntry(data, body.entry, today, tree);
-  check(!transfers.includes(row.kind), '导入记录确认入账暂支持支出、收入、退款和报销回款；转账、还款请在账户转账中登记。');
+  if (transfers.includes(row.kind)) {
+    check(row.kind === '转账' && row.transferMode === '内部转账' && row.toAccount === 'ai账户' && row.account !== 'ai账户',
+      '导入记录确认入账支持支出、收入、退款、报销回款，以及冲减 ai账户往来；其他转账、还款请在账户转账中登记。');
+  }
   const keep = new Map();
   if (row.purpose === oldFun && row.kind === '支出') {
     tree.keepBranch(row, keep);
@@ -437,6 +440,7 @@ function linkedNote(data, item) {
 }
 
 function review(data, body, today, now = '23:59') {
+  if (body.op === 'promote_test') return promoteTest(data, body, today, now);
   if (!Array.isArray(body.changes)) return importTriage(data, body, today, now);
   check(data.review && !data.review.warning, '核对单目前只读。');
   check(Array.isArray(body.changes) && body.changes.length > 0 && body.changes.length <= 1500, '请检查修改列表。');
@@ -499,12 +503,309 @@ function review(data, body, today, now = '23:59') {
   return { changes, result: {} };
 }
 
+// One-time consolidation of the legacy test import scope into the official
+// import library. Rows already represented in live are merged (not duplicated);
+// their old notes are carried as read-only legacyReviews. The rest get a fresh
+// id in the 10000+ band so they can never collide with live ids 1..1287.
+function promoteTest(data, body, today, now = '23:59') {
+  record(body, ['revision', 'op']);
+  const test = (data.imports || []).filter(r => r.scope === 'test');
+  check(test.length > 0, '当前没有测试导入库记录可迁移。');
+  const live = (data.imports || []).filter(r => r.scope === 'live');
+  const liveIds = new Set(live.map(r => r.id));
+  for (const r of test) check(!liveIds.has(10000 + r.id), '迁移编号与正式导入库冲突，已停止。');
+
+  const matchKey = r => JSON.stringify([
+    r.source, r.date, r.time || '', r.amount, String(r.party || '').trim(), r.kind,
+  ]);
+  const byKey = new Map();
+  for (const r of live) {
+    const key = matchKey(r);
+    if (!byKey.has(key)) byKey.set(key, []);
+    byKey.get(key).push(r);
+  }
+  const notes = data.review?.notes || {};
+  const stamp = `${today} ${now}`;
+  const legacyRows = [];
+  const chosen = new Map();
+  for (const r of [...test].sort((a, b) => a.id - b.id)) {
+    const pool = byKey.get(matchKey(r)) || [];
+    const posted = pool.filter(x => x.status === '已入账');
+    const pending = pool.filter(x => x.status === '待审核');
+    let target = null;
+    if (posted.length === 1) target = posted[0];
+    else if (posted.length === 0 && pending.length === 1) target = pending[0];
+    else if (pool.length === 1) target = pool[0];
+    check(!pool.length || target, `测试记录 ${r.id} 对应多条正式记录，无法安全合并，已停止。`);
+    if (target) {
+      check(!chosen.has(target.id), `多条测试记录同时对应正式记录 ${target.id}，无法安全合并，已停止。`);
+      chosen.set(target.id, r);
+    }
+    legacyRows.push({r, target});
+  }
+
+  const legacyOf = note => {
+    if (!note) return null;
+    const out = {
+      stage: note.stage || '', summary: note.summary || '', advice: note.advice || '',
+      topic: note.topic || '', group: note.group || '', held: !!note.held,
+    };
+    if (note.edit) out.edit = note.edit;
+    return out;
+  };
+  const noteText = n => [n?.summary, n?.advice].filter(Boolean).join('；').slice(0, 500);
+
+  // Assign batch ids for the moved records. Existing live batches keep their
+  // names; old ALI-0002..0022 are free and keep their original numbering.
+  const oldBatches = new Map((data.batches || []).filter(b => b.scope === 'test').map(b => [b.id, b]));
+  const usedBatchIds = new Set((data.batches || []).filter(b => b.scope === 'live').map(b => b.id));
+  const prefixOf = new Map(importSources);
+  const nextBatch = source => {
+    const prefix = prefixOf.get(source) || 'MIG';
+    let max = 0;
+    for (const id of usedBatchIds) {
+      const m = new RegExp('^' + prefix + '-(\\d+)$').exec(id);
+      if (m) max = Math.max(max, Number(m[1]));
+    }
+    let id;
+    do { id = `${prefix}-${String(++max).padStart(4, '0')}`; } while (usedBatchIds.has(id));
+    usedBatchIds.add(id);
+    return id;
+  };
+  const batchMap = new Map();
+  for (const {r, target} of legacyRows) {
+    if (target) continue;
+    if (!batchMap.has(r.batch)) {
+      const old = oldBatches.get(r.batch);
+      const candidate = r.batch && !usedBatchIds.has(r.batch) ? r.batch : nextBatch(r.source);
+      if (!usedBatchIds.has(candidate) && candidate !== r.batch) usedBatchIds.add(candidate);
+      else if (candidate === r.batch) usedBatchIds.add(candidate);
+      batchMap.set(r.batch, {
+        id: candidate,
+        source: r.source,
+        date: old?.date || stamp,
+        ids: [],
+        migratedFrom: 'test',
+      });
+    }
+  }
+
+  const changes = [];
+  const newIds = [];
+  const mergedIds = [];
+  const byExisting = new Map();
+  for (const {r, target} of legacyRows) {
+    const note = legacyOf(notes[String(r.id)]);
+    const legacyReviews = note ? [{testId: r.id, batch: r.batch, row: r.row, ...note}] : [];
+    if (target) {
+      mergedIds.push(target.id);
+      let upd = byExisting.get(target.id);
+      if (!upd) upd = {...target, legacyReviews: [...(target.legacyReviews || [])], migratedFromTests: [...(target.migratedFromTests || [])]};
+      upd.legacyReviews.push(...legacyReviews);
+      upd.migratedFromTests.push({id: r.id, batch: r.batch, row: r.row});
+      if (note && upd.status === '待审核') {
+        upd.triage = {
+          ...(upd.triage || {}),
+          stage: upd.triage?.stage || '待整理',
+          draft: upd.triage?.draft || {},
+          note: upd.triage?.note || noteText(note),
+          updatedAt: upd.triage?.updatedAt || stamp,
+        };
+      }
+      byExisting.set(target.id, upd);
+    } else {
+      const newId = 10000 + r.id;
+      newIds.push(newId);
+      const bucket = batchMap.get(r.batch);
+      bucket.ids.push(newId);
+      const row = {
+        ...r, id: newId, scope: 'live', batch: bucket.id, posted: [],
+        links: [...(r.links || [])],
+        migratedFrom: {scope: 'test', id: r.id, batch: r.batch, row: r.row},
+      };
+      if (legacyReviews.length) row.legacyReviews = legacyReviews;
+      if (r.status === '已排除') {
+        row.status = '已排除';
+        row.resolution = {
+          kind: 'excluded', reason: '测试区已排除（迁移保留）',
+          note: noteText(note), at: stamp,
+        };
+      } else row.status = '待审核';
+      changes.push(change('import', `live-${newId}`, row));
+    }
+  }
+  for (const r of test) changes.push(change('import', `test-${r.id}`, null));
+  for (const upd of byExisting.values()) changes.push(change('import', `live-${upd.id}`, upd));
+  for (const old of oldBatches.values()) changes.push(change('batch', `test-${old.id}`, null));
+  for (const bucket of batchMap.values()) {
+    changes.push(change('batch', `live-${bucket.id}`, {
+      ...bucket, added: bucket.ids.length, total: bucket.ids.length, scope: 'live',
+    }));
+  }
+  for (const id of Object.keys(notes)) changes.push(change('note', id, null));
+  const batchCount = batchMap.size;
+  return {
+    changes,
+    result: {
+      migrated: newIds.length, merged: mergedIds.length, batches: batchCount,
+      notes: Object.keys(notes).length, remainingTest: test.length - newIds.length - mergedIds.length,
+    },
+  };
+}
+
 const importSources = new Map([
   ['微信导入', 'WX'], ['支付宝导入', 'ALI'],
   ['农业银行导入', 'ABC'], ['农业银行信用卡导入', 'ABCC'],
   ['招商银行导入', 'CMB'], ['招商银行信用卡导入', 'CMBC'],
 ]);
 const importTime = /^(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d$/;
+const importRuleResultFields = ['type', 'book', 'categoryId', 'account', 'memo', 'project', 'company', 'advice'];
+const importRuleDraftFields = ['type', 'book', 'categoryId', 'account', 'memo', 'project', 'company'];
+const importRuleDirections = ['', '支出', '收入', '不计收支'];
+
+function importRuleText(value) {
+  return String(value ?? '').normalize('NFKC').toLowerCase().replace(/\s+/gu, ' ').trim();
+}
+
+function importRuleWords(value, label) {
+  if (value === undefined) return [];
+  check(Array.isArray(value) && value.length <= 30, `${label}最多 30 项。`);
+  const out = [];
+  for (const word of value) {
+    check(typeof word === 'string', `请检查${label}的格式。`);
+    const clean = text(word, 80);
+    if (clean && !out.some(old => importRuleText(old) === importRuleText(clean))) out.push(clean);
+  }
+  return out;
+}
+
+// Rules only suggest values for the owner's live intake records. They never
+// post a ledger row, and a rule hit is not evidence that the guess is true.
+function importRuleMatches(rule, row) {
+  if (!rule.enabled) return false;
+  if (rule.source && rule.source !== row.source) return false;
+  if (rule.direction && rule.direction !== row.kind) return false;
+  const party = importRuleText(row.party);
+  const combined = party + ' ' + importRuleText(row.product);
+  if (rule.partyMode === 'exact' && party !== importRuleText(rule.party)) return false;
+  if (rule.partyMode === 'contains' && !party.includes(importRuleText(rule.party))) return false;
+  if ((rule.keywords || []).length && !rule.keywords.some(word => combined.includes(importRuleText(word)))) return false;
+  if ((rule.exclude || []).some(word => combined.includes(importRuleText(word)))) return false;
+  return true;
+}
+
+function importRuleOrder(a, b) {
+  const specific = Number(Boolean(b.source)) - Number(Boolean(a.source));
+  if (specific) return specific;
+  if (a.priority !== b.priority) return b.priority - a.priority;
+  return String(a.id).localeCompare(String(b.id));
+}
+
+// Source-specific rules win over global rules, then higher priorities win.
+// A same-level disagreement leaves that field blank and reports a conflict.
+export function importRuleSuggestions(rules, row) {
+  const matched = (rules || []).filter(rule => importRuleMatches(rule, row)).sort(importRuleOrder);
+  const draft = {}, conflicts = {};
+  for (const field of importRuleDraftFields) {
+    const candidates = matched.filter(rule => rule.apply !== 'hint' && rule.result?.[field]);
+    if (!candidates.length) continue;
+    const top = candidates[0];
+    const tie = candidates.filter(rule => rule.source === top.source && rule.priority === top.priority);
+    const values = [...new Set(tie.map(rule => rule.result[field]))];
+    if (values.length > 1) {
+      conflicts[field] = values.map(value => ({
+        value, rules: tie.filter(rule => rule.result[field] === value).map(rule => rule.id),
+      }));
+    } else draft[field] = top.result[field];
+  }
+  return {matched: matched.map(rule => rule.id), draft, conflicts};
+}
+
+function cleanImportRule(data, value, existing, stamp) {
+  record(value, ['name', 'enabled', 'source', 'priority', 'direction', 'partyMode', 'party',
+    'keywords', 'exclude', 'apply', 'result']);
+  const name = text(value.name ?? '', 60);
+  check(name, '请填写规则名称。');
+  const enabled = value.enabled === undefined ? true : value.enabled;
+  check(typeof enabled === 'boolean', '请选择是否启用规则。');
+  check(typeof value.source === 'string' && (value.source === '' || importSources.has(value.source)),
+    '请选择有效的规则来源。');
+  const priority = value.priority === undefined ? 100 : value.priority;
+  check(Number.isSafeInteger(priority) && priority >= 0 && priority <= 9999,
+    '优先级须为 0 至 9999 的整数。');
+  check(importRuleDirections.includes(value.direction ?? ''), '请选择有效的原表收支方向。');
+  const partyMode = value.partyMode ?? '';
+  check(['', 'exact', 'contains'].includes(partyMode), '请选择交易对方的匹配方式。');
+  const party = text(value.party ?? '', 150);
+  check((partyMode === '') === (party === ''), '请填写交易对方，并选择等于或包含。');
+  const keywords = importRuleWords(value.keywords, '关键词');
+  const exclude = importRuleWords(value.exclude, '排除词');
+  check(party || keywords.length, '请至少填写交易对方或关键词条件。');
+  const apply = value.apply ?? 'fill';
+  check(['fill', 'hint'].includes(apply), '请选择规则的提醒强度。');
+
+  const raw = value.result;
+  check(raw && typeof raw === 'object' && !Array.isArray(raw), '请设置规则结果。');
+  record(raw, importRuleResultFields);
+  const result = {};
+  if (typeof raw.type === 'string' && raw.type !== '') {
+    check(importDraftTypes.includes(raw.type), '请选择有效的入账类型。');
+    result.type = raw.type;
+  }
+  for (const [key, limit] of [['book', 60], ['categoryId', 1024], ['account', 150],
+    ['memo', 300], ['project', 150], ['company', 80], ['advice', 500]]) {
+    if (raw[key] === undefined || raw[key] === '') continue;
+    check(typeof raw[key] === 'string', '请检查规则结果的格式。');
+    const clean = text(raw[key], limit);
+    if (clean) result[key] = clean;
+  }
+  if (result.book) {
+    check(result.type === '支出', '只有支出规则可以设置支出归属。');
+    if (result.book !== company) bookFields(result.book, data.books);
+  }
+  if (result.categoryId) {
+    check(result.type === '支出' || result.type === '收入', '请先选择支出或收入类型，再设置分类。');
+    new CategoryTree(data).get(result.categoryId, result.type);
+  }
+  if (result.company) {
+    check(result.type === '支出' && result.book === company, '只有公司代报销可以填写报销公司。');
+    result.company = companyName(result.company);
+  }
+  check(Object.keys(result).length > 0, '请至少设置一项规则结果或提示。');
+
+  return {
+    name, enabled, source: value.source, priority, direction: value.direction ?? '',
+    partyMode, party, keywords, exclude, apply, result,
+    createdAt: existing?.createdAt || stamp, updatedAt: stamp,
+  };
+}
+
+function ruleEdit(data, body, id, today, now) {
+  const op = body.op;
+  check(['create', 'update', 'toggle', 'delete'].includes(op), '请选择导入规则操作。');
+  const rules = data.importRules || [];
+  const stamp = `${today} ${now}`;
+  if (op === 'create') {
+    record(body, ['revision', 'op', 'rule']);
+    check(/^[A-Za-z0-9_-]{1,100}$/.test(id) && !rules.some(rule => rule.id === id),
+      '规则编号无效或已存在，请刷新。');
+    const rule = cleanImportRule(data, body.rule, null, stamp);
+    return {changes: [change('rule', id, {id, ...rule})], result: {id}};
+  }
+  if (op === 'update') {
+    record(body, ['revision', 'op', 'id', 'rule']);
+    const old = rules.find(rule => rule.id === body.id);
+    check(old, '未找到该导入规则，请刷新后重试。');
+    const rule = cleanImportRule(data, body.rule, old, stamp);
+    return {changes: [change('rule', old.id, {id: old.id, ...rule})], result: {id: old.id}};
+  }
+  record(body, ['revision', 'op', 'id']);
+  const old = rules.find(rule => rule.id === body.id);
+  check(old, '未找到该导入规则，请刷新后重试。');
+  if (op === 'delete') return {changes: [change('rule', old.id, null)], result: {}};
+  const next = {...old, enabled: !old.enabled, updatedAt: stamp};
+  return {changes: [change('rule', old.id, next)], result: {enabled: next.enabled}};
+}
 
 // Import rows are untrusted text until they are stored as pending review records.
 // Keep punctuation that can appear in a merchant description, but reject markup,
@@ -825,6 +1126,7 @@ export function plan(data, action, body, id, today, now = '23:59') {
     case 'company': return assignCompany(data, body);
     case 'account': return editAccount(data, body, today, now);
     case 'import': return importRows(data, body, today, now);
+    case 'rule': return ruleEdit(data, body, id, today, now);
     case 'claim':
       record(body, ['revision']);
       return claimSync(data);

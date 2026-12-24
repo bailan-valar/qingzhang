@@ -19,7 +19,7 @@ const session = {
 };
 const bearer = 'Bearer ' + session.access_token;
 const endpoint = '/functions/v1/qz-ledger';
-const mutations = ['manual','review','account','book','category','classify','company','import','tag','tagging'];
+const mutations = ['manual','review','account','book','category','classify','company','import','rule','tag','tagging'];
 
 // Inject a queue of responses. Record calls for assertions outside the Worker's
 // error handler, including logout calls whose transport errors are ignored.

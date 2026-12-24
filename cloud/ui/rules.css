@@ -1,0 +1,43 @@
+.ir-summary {display:flex;flex-wrap:wrap;align-items:center;gap:10px 24px;padding:16px var(--pad);border-bottom:1px solid var(--border);color:#56726c;font-size:.88rem}
+.ir-summary b {font-size:1.1rem;color:var(--ink);margin:0 2px}
+.ir-table {min-width:860px}
+.ir-table th,.ir-table td {vertical-align:top;padding-top:14px;padding-bottom:14px}
+.ir-table th:nth-child(1) {width:20%}
+.ir-table th:nth-child(2) {width:26%}
+.ir-table th:nth-child(3) {width:26%}
+.ir-table th:nth-child(4) {width:8%}
+.ir-table th:nth-child(5) {width:9%}
+.ir-table th:nth-child(6) {width:20%}
+.ir-table td small {display:block;line-height:1.55;white-space:normal;overflow-wrap:anywhere}
+.ir-table .subject small {margin-top:3px}
+.ir-actions {display:flex;flex-wrap:wrap;gap:6px}
+.ir-actions button {height:30px;padding:0 9px;font-size:.8rem;white-space:nowrap}
+.ir-off td {opacity:.58}
+.ir-off .ir-actions {opacity:1}
+.ir-empty-action {display:flex;justify-content:center;padding:0 20px 22px}
+.ir-heading {margin:22px 0 7px;font-size:1rem}
+.ir-fields {gap:13px 12px}
+.ir-fields textarea {min-height:58px}
+.ir-fields label>span {line-height:1.5}
+.fields .ir-check {flex-direction:row;align-items:center;justify-content:flex-start;gap:8px;color:var(--ink);font-size:.875rem}
+.ir-heading+.hint {margin:0 0 13px;line-height:1.65}
+.ir-notice {margin:12px 0 4px;background:#eef8f4;color:#285e51;line-height:1.65}
+.ir-notice ul {margin:7px 0 0;padding-left:18px}
+.ir-hits li {margin:3px 0}
+.ir-hits span {display:block;color:#506761;overflow-wrap:anywhere}
+.ir-hits .tag {margin-left:5px;font-size:.72rem;padding:2px 6px}
+.ir-conflict {color:#7b541e;background:#fff4d9;border-radius:7px;padding:6px 9px;margin-top:8px}
+.ir-trial {display:flex;flex-direction:column;gap:7px;margin:14px 0}
+.ir-trial-row {display:block;text-align:left;white-space:normal;background:#f2f8f6;border:1px solid #dfece8;padding:9px 11px;border-radius:8px;color:var(--green);line-height:1.55}
+.ir-trial-row:hover {background:#e4f5ee}
+dialog:has(#panel[data-purpose="rule"]) {width:min(650px,100vw)}
+@media(max-width:680px) {
+  .ir-summary {gap:7px 13px;font-size:.81rem}
+  .ir-table {min-width:700px}
+  .ir-table th:nth-child(2),.ir-table td:nth-child(2) {display:none}
+  .ir-table th:nth-child(1) {width:24%}
+  .ir-table th:nth-child(3) {width:29%}
+  .ir-table th:nth-child(4) {width:10%}
+  .ir-table th:nth-child(5) {width:11%}
+  .ir-table th:nth-child(6) {width:26%}
+}

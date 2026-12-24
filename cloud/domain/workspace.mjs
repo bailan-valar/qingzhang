@@ -4,7 +4,7 @@ import {buildClaims, storedClaims} from './claims.mjs';
 import {toClaimStore} from './claim-store.mjs';
 import {management, sharedView, checkMemberEntry, uuid} from './sharing.mjs';
 
-const actions=new Set(['data','preview','manual','review','account','company','category','classify','book','manage','import','tag','tagging','claim','bearer']);
+const actions=new Set(['data','preview','manual','review','account','company','category','classify','book','manage','import','rule','tag','tagging','claim','bearer']);
 const reply=(data,status=200)=>Response.json(data,{status,headers:{'Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff'}});
 const conflict=()=>reply({error:'账本已在其他页面更新，请刷新后再提交。'},409);
 const denied=()=>reply({error:'请重新登录。'},401);
@@ -15,11 +15,11 @@ const isObject=x=>x!==null&&typeof x==='object'&&!Array.isArray(x);
 
 export function unpack({revision,touched,accountEmail,records,books,memberCode,sharedBooks}){
   if (!Number.isSafeInteger(revision)||revision<1||!Array.isArray(records))throw Error('账本格式无效。');
-  const d={revision,touched,accountEmail,ledger:[],categories:[],tags:[],imports:[],batches:[],
+  const d={revision,touched,accountEmail,ledger:[],categories:[],tags:[],imports:[],batches:[],importRules:[],
     review:{notes:Object.create(null),warning:'',version:String(revision)},accountBases:[],accountPrefs:[],warnings:[],
     counterparties:[],claimRecords:[],claimLinks:[]};
   const lists={ledger:d.ledger,category:d.categories,tag:d.tags,import:d.imports,batch:d.batches,base:d.accountBases,
-    pref:d.accountPrefs,counterparty:d.counterparties,claim:d.claimRecords,claimLink:d.claimLinks};
+    pref:d.accountPrefs,counterparty:d.counterparties,claim:d.claimRecords,claimLink:d.claimLinks,rule:d.importRules};
   if(books)Object.assign(d,{books,memberCode,sharedBooks});
   for(const [kind,ref,value] of records){
     if(kind==='note')d.review.notes[ref]=value;

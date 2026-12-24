@@ -99,10 +99,14 @@ function intakeEntryFromDraft(r, draft) {
   if (r.time) common.时间 = r.time.slice(0, 5);
   if (draft.party) common.商户 = draft.party;
   if (draft.type === '支出') {
-    const entry = {...common, 类型: '支出', 账户: draft.account, 支出用途: draft.purpose, 账本: draft.book, 分类编号: draft.categoryId};
+    const entry = {...common, 类型: '支出', 账户: draft.account, 支出用途: draft.purpose, 分类编号: draft.categoryId};
+    if (draft.purpose !== '公司代报销') entry.账本 = draft.book;
     if (draft.project) entry.项目 = draft.project;
     if (draft.company) entry.报销公司 = draft.company;
     return entry;
+  }
+  if (draft.type === 'ai往来') {
+    return {...common, 类型: '转账', 转账性质: '内部转账', 转出账户: draft.account, 转入账户: 'ai账户'};
   }
   if (draft.type === '收入') {
     const entry = {...common, 类型: '收入', 账户: draft.account, 分类编号: draft.categoryId};
@@ -129,6 +133,13 @@ function intakeIssueWarnings(r) {
   return `<div class="advice intake-issues"><b>导入时标记的疑点</b>${lines.map(x => `<p>${esc(x)}</p>`).join('')}</div>`;
 }
 
+function intakeLegacyReviews(r) {
+  const list = r.legacyReviews || [];
+  if (!list.length) return '';
+  return `<details class="intake-issues intake-legacy"><summary>迁移前的核对意见 · ${list.length} 条（仅供参考）</summary>${list.map(x =>
+    `<div class="intake-legacy-item"><b>${esc(x.stage || '历史意见')}</b>${x.summary ? `<p>${esc(x.summary)}</p>` : ''}${x.advice ? `<p>建议：${esc(x.advice)}</p>` : ''}${x.topic ? `<p>主题：${esc(x.topic)}</p>` : ''}${x.edit?.note ? `<p>旧备注：${esc(x.edit.note)}</p>` : ''}</div>`).join('')}</details>`;
+}
+
 function intakeDetail(r) {
   const rows = [
     ['来源', `${r.source || ''} · ${r.batch || ''}`],
@@ -141,7 +152,7 @@ function intakeDetail(r) {
     ['原表状态', r.state],
     ['候选付款账户', r.account || '原表未提供'],
   ];
-  return detailLines(rows) + intakeIssueWarnings(r);
+  return detailLines(rows) + intakeIssueWarnings(r) + intakeLegacyReviews(r);
 }
 
 function intakeResolution(r) {
@@ -170,7 +181,7 @@ function intakeFormSections(r, draft) {
   const company = draft.company ?? '';
   const originalId = draft.originalId ?? '';
   const chosenType = type || '';
-  const typeOptions = [['', '请选择入账类型'], ['支出', '支出'], ['收入', '收入'], ['退款', '退款（关联原支出）'], ['报销回款', '报销回款（关联公司垫付）']];
+  const typeOptions = [['', '请选择入账类型'], ['支出', '支出'], ['收入', '收入'], ['退款', '退款（关联原支出）'], ['报销回款', '报销回款（关联公司垫付）'], ['ai往来', '冲减 ai账户往来（不计个人收支）']];
   const bookOptions = [['', '请选择支出归属'], ...intakeBookRecords().map(b => [b.name, b.name]), ['公司代报销', '公司代报销（单独核算）']];
   const incomeBooks = [['', '不指定账本'], ...intakeBookRecords().map(b => [b.name, b.name])];
   const accounts = uniq([
@@ -217,7 +228,8 @@ function intakeOpen(id) {
   if (!r) return toast('未找到该正式导入记录');
   const state = intakeState(r);
   const pending = r.status === '待审核';
-  const draft = {...(r.triage?.draft || {})};
+  const ruleState = irState(r, r.triage?.draft || {});
+  const draft = ruleState.draft;
   const c = intakeCandidates(r);
   let body = `<div class="dhero"><span>${esc(r.kind)} · 原表候选</span><strong>${yuan(r.amount)}</strong><h3>${esc(r.party || r.product || r.source)}</h3>${intakePrettyState(r)}</div>` + intakeDetail(r);
   if (!pending) {
@@ -226,12 +238,12 @@ function intakeOpen(id) {
     const footer = `${r.status === '已排除' || r.status === '重复佐证' ? btn('intakeRestore:' + r.id, '恢复为待审核', 'border') : ''}${btn('close', '关闭', 'soft')}`;
     return panel('导入整理　' + (r.batch || '') + ' · ' + r.id + ' 号', body, footer, 'intakeReadonly');
   }
-  body += intakeFormSections(r, draft) + intakeCandidateHtml(r, c);
+  body += irNotice(ruleState) + intakeFormSections(r, draft) + intakeCandidateHtml(r, c);
   const duplicateWarning = c.imports.length || c.ledger.length
     ? '<label class="confirmExtra"><input type="checkbox" name="intakeConfirmDuplicate"> 我已核对，确认这是另一笔交易，不是重复</label>' : '';
   body += duplicateWarning;
   body += `<div class="intake-actions">${btn('intakeSave:' + r.id, '保存草稿', 'border')}${btn('intakeHang:' + r.id, '暂挂待查', 'border')}${btn('intakeExclude:' + r.id, '标为不计收支/排除', 'border')}${btn('intakeDuplicate:' + r.id, '标为重复佐证', 'border')}</div>`;
-  panel('待整理导入　' + (r.batch || '') + ' · ' + r.id + ' 号', body, btn('close', '关闭', 'soft') + submit('确认入账'), 'intake');
+  panel('待整理导入　' + (r.batch || '') + ' · ' + r.id + ' 号', body, btn('close', '关闭', 'soft') + btn('irFrom:' + r.id, '以此笔建规则', 'border') + submit('确认入账'), 'intake');
   const opened = $('#panel[data-purpose="intake"]');
   if (opened) opened.dataset.id = String(r.id);
   const typeField = opened?.elements.intakeType;
@@ -340,6 +352,19 @@ function intakeCounts(live) {
   return c;
 }
 
+function intakeOverviewCard() {
+  const live = (db.imports || []).filter(r => r.scope === 'live');
+  const c = intakeCounts(live);
+  const todo = (c['待整理'] || 0) + (c['待补充'] || 0);
+  const confirm = c['待确认'] || 0;
+  const posted = c['已入账'] || 0;
+  const t = Math.max(1, todo + confirm + posted);
+  const meters = [['待整理', todo, '#eda94f'], ['待确认', confirm, '#159782'], ['已入账', posted, '#9baec3']];
+  return `<article class="progress"><div class="cardtitle"><h2>导入待整理进度</h2>${btn('nav:intake', '去待整理', 'action')}</div>
+  <div class="meters">${meters.map(([label, n, color]) => `<button data-go="nav:intake"><span>${dot(color)}${label}</span><strong>${n}<small> 笔</small></strong></button>`).join('')}</div>
+  <div class="bar" aria-label="待整理进度"><i style="background:#eda94f;width:${100 * todo / t}%"></i><i style="background:#159782;width:${100 * confirm / t}%"></i><i style="background:#9baec3;width:${100 * posted / t}%"></i></div></article>`;
+}
+
 function intakeTable(rows) {
   return table(['交易对象 / 事项', '日期 · 来源', '原表类型', '原表金额', '整理状态', '疑点'], rows.map(r => {
     const state = intakeState(r);
@@ -390,7 +415,7 @@ function intakePage() {
       <select name="sort" aria-label="排序">${options([['newest', '最新优先'], ['amount', '金额从大到小']], filters.sort || 'newest')}</select>
       ${btn('intakeReset', '重置', 'link')}
     </div>
-    <div class="subbar">当前筛选 <b>${list.length}</b> 条 · 待审核的导入只是候选，点开逐笔确认；确认入账才会生成正式流水，异常记录请排除或标为重复佐证。</div>
+    <div class="subbar">当前筛选 <b>${list.length}</b> 条 · 待审核的导入只是候选，点开逐笔确认；确认入账才会生成正式流水，异常记录请排除或标为重复佐证。${btn('nav:rules', '管理导入规则', 'link')}</div>
     ${pages(list, intakeTable)}
   </article>`;
 }

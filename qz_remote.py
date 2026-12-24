@@ -281,7 +281,7 @@ def backup_copy(d):
     if type(d.get('revision')) is not int or d['revision']<1:
         raise RuntimeError('主库版本无效，未生成备份。')
     fields=('revision','touched','ledger','imports','batches','review','accountBases','accountPrefs',
-            'categories','warnings','books','shareId')
+            'categories','warnings','books','shareId','importRules')
     snapshot={'format':'qingzhang-1',**{k:d[k] for k in fields if k in d}}
     folder=ledger.HOME/'Supabase主库备份'
     if d.get('shareId'):

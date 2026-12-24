@@ -153,7 +153,31 @@ test('posting refuses likely duplicate ledger rows unless explicitly confirmed, 
   data2.accountPrefs = prefs;
   assert.throws(() => plan(data2, 'manual', {revision: 5, importId: 1001, entry: {
     类型: '转账', 日期: '2026-12-20', 金额: '12.34', 备注: '测试', 转出账户: '现金', 转入账户: '备用金',
-  }}, 'QZ-import-post-4', today, '12:34'), /暂支持/);
+  }}, 'QZ-import-post-4', today, '12:34'), /账户转账|冲减 ai账户/);
+});
+
+test('an AI chat/cloud charge can be confirmed from import as an internal transfer to ai账户', () => {
+  const data = fixture();
+  data.accountPrefs = [
+    {name: '花呗', book: '个人支出', ownerType: '本人', owner: ''},
+    {name: 'ai账户', book: '个人支出', ownerType: '他人', owner: '陈总'},
+  ];
+  data.imports = [pending({id: 1004, source: '支付宝导入', batch: 'ALI-0001', account: '花呗',
+    party: '杭州深度求索人工智能基础技术研究有限公司', amount: 100000, product: 'DeepSeek-API服务'})];
+  const result = plan(data, 'manual', {revision: 5, importId: 1004, entry: {
+    类型: '转账', 转账性质: '内部转账', 日期: '2026-12-20', 时间: '12:34', 金额: '1000.00',
+    备注: 'DeepSeek API 服务，冲减 ai账户往来。', 商户: '杭州深度求索人工智能基础技术研究有限公司',
+    转出账户: '花呗', 转入账户: 'ai账户',
+  }}, 'QZ-import-ai-1', today, '12:34');
+  const [row] = changesOf(result.changes, 'ledger');
+  assert.equal(row.kind, '转账');
+  assert.equal(row.transferMode, '内部转账');
+  assert.equal(row.account, '花呗');
+  assert.equal(row.toAccount, 'ai账户');
+  assert.equal(row.amount, 100000);
+  assert.equal(row.source, '支付宝导入');
+  assert.equal(row.importId, 1004);
+  assert.equal(changesOf(result.changes, 'import')[0].status, '已入账');
 });
 
 test('a refund confirmed from import links the original and updates its net amount', () => {
