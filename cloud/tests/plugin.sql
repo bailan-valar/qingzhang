@@ -126,7 +126,7 @@ begin
     sid := (response->>'sessionId')::uuid;
     sid_b := (public.qz_plugin_read(repeat('7',64),resource)->>'sessionId')::uuid;
     sid_r := (public.qz_plugin_read(repeat('3',64),resource)->>'sessionId')::uuid;
-    if response is distinct from jsonb_build_object('owner',a,'sessionId',sid,'accountEmail','1@example.invalid',
+    if response - array['memberCode','books','sharedBooks'] is distinct from jsonb_build_object('owner',a,'sessionId',sid,'accountEmail','1@example.invalid',
        'revision',1,'touched',null,'records','[]'::jsonb,'scope',scope_all) then raise exception '读取不符'; end if;
     foreach input in array array[
         rotate || jsonb_build_object('client_id',other),rotate || '{"resource":"https://other.invalid/mcp"}',

@@ -24,3 +24,8 @@ cloud/test-results/
 *.pem
 *.key
 *.log
+
+# Local deployment/tooling caches and legacy generated site checkouts.
+.wrangler/
+sites/qingzhang/.openai/
+sites/qingzhang-remote/

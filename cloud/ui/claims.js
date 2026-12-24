@@ -65,7 +65,7 @@ function advances(a){
  const rows=arr.filter(r=>fmatch('company',claimCompany(r))&&matches(filters.q,r.party,r.memo,r.project,claimCompany(r),pathText(r),r.id)&&fmatch('state',r.outstanding?'待报销':'已结清'));
  const {open}=claimTotals(rows);
  return companySummary(groups)+`<article class="content claim-items">
- <div class="cardtitle"><h2>垫付明细</h2>${rows.length?btn('claimExport','导出明细','link','file'):''}</div>
+  <div class="cardtitle"><h2>垫付明细</h2>${btn('dueFrom:advance','按往来单查看','link')}${rows.length?btn('claimExport','导出明细','link','file'):''}</div>
  <div class="filters">${search('搜索公司、项目或商户')}${pick('company','全部公司',claimNames.slice(1).map(s=>[s,s]))}${pick('state','全部进度',['待报销','已结清'])}${btn('reset','重置','link')}</div>
  <div class="subbar claim-selection">${rows.length?btn(selected.size===rows.length?'clear':'claimAll',selected.size===rows.length?'清空选择':'全选结果','link'):''}
  ${selected.size?btn('claimEdit','批量设置公司 · '+selected.size+' 笔','action'):''}

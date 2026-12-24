@@ -105,6 +105,21 @@ test('owner pinning fails closed before writes, even with a valid device', async
   assert.ok(calls.every(c => c.url === readURL));
 });
 
+test('dialog saves and returns the same account cutoff as the web workspace', async () => {
+  let snapshot = a.snapshot;
+  const {send} = setup({
+    read: () => snapshot,
+    write: ({p_changes}) => {
+      snapshot = {...snapshot, revision:4, records:p_changes.map(({kind,key,value}) => [kind,key,value])};
+      return {ok:true,revision:4};
+    },
+  });
+  const name = '模拟钱包', base = {date:'2020-06-01',time:'15:34',amount:3456};
+  const saved = await send('account', {revision:3,name,group:'个人资产',base});
+  assert.equal(saved.status,200);
+  assert.deepEqual((await send('data')).data.accountBases,[{name,...base}]);
+});
+
 test('concurrent reads and writes keep credentials, owner and device tied to the same RPC snapshot', async () => {
   const {send,calls} = setup();
   const results = await Promise.all([[a,b],[b,a]].map(async ([current,other]) => {

@@ -19,7 +19,7 @@ const session = {
 };
 const bearer = 'Bearer ' + session.access_token;
 const endpoint = '/functions/v1/qz-ledger';
-const mutations = ['manual','review','account','book','category','classify','company'];
+const mutations = ['manual','review','account','book','category','classify','company','import','tag','tagging'];
 
 // Inject a queue of responses. Record calls for assertions outside the Worker's
 // error handler, including logout calls whose transport errors are ignored.
@@ -39,10 +39,12 @@ function fixture(...replies) {
   }
   async function request(action, payload, {headers={}, method, raw}={}) {
     const verb = method ?? (action==='data' ? 'GET' : 'POST');
+    const inputHeaders = {...(verb==='POST' ? {Origin:origin} : {}),'Sec-Fetch-Site':'same-origin','X-Qingzhang':'1',
+      'Content-Type':'application/json; charset=utf-8',...headers};
+    for (const key of Object.keys(inputHeaders)) if (inputHeaders[key] === undefined) delete inputHeaders[key];
     const req = new Request(origin+'/api/'+action, {
       method:verb,
-      headers:{...(verb==='POST' ? {Origin:origin} : {}),'Sec-Fetch-Site':'same-origin','X-Qingzhang':'1',
-        'Content-Type':'application/json; charset=utf-8',...headers},
+      headers:inputHeaders,
       body:raw ?? JSON.stringify(payload)
     });
     const res = await handle(req,env,transport);
@@ -409,6 +411,24 @@ test('only known same-origin routes and methods can reach the gateway', async ()
   assert.deepEqual(limits,[]);
 });
 
+test('in-app webviews with a missing or null Origin still pass with the custom CSRF header', async () => {
+  for (const headers of [
+    {Origin:undefined}, {Origin:'null'}, {'Sec-Fetch-Site':undefined},
+    {'Sec-Fetch-Site':'none'}, {Origin:'null','Sec-Fetch-Site':undefined},
+  ]) {
+    const {request,calls} = fixture(session);
+    const result = await request('login',credentials,{headers});
+    assert.equal(result.status,200,JSON.stringify(headers));
+    assert.equal(calls.length,1);
+  }
+  // An explicit conflicting Origin or cross-site signal is still refused.
+  for (const headers of [{Origin:'https://other.example'},{'Sec-Fetch-Site':'cross-site'},{'X-Qingzhang':undefined}]) {
+    const {request,calls} = fixture();
+    assert.equal((await request('login',credentials,{headers})).status,403,JSON.stringify(headers));
+    assert.deepEqual(calls,[]);
+  }
+});
+
 test('auth is rate limited by client IP before sending to Supabase', async () => {
   const {env,calls,request} = fixture();
   const limits = [];
@@ -446,7 +466,7 @@ test('only batch operations accept larger payloads, with an upper size limit', a
   for(const action of mutations){
     const {request,calls}=fixture({ok:true,revision:2});
     const result=await request(action,large,{headers:signedIn});
-    if(['review','classify','book','company'].includes(action)){
+    if(['review','classify','book','company','import','tagging'].includes(action)){
       assert.equal(result.status,200);
       checkCall(calls[0],endpoint,{action,payload:large},bearer);
       const headers={...signedIn,'Content-Length':'2400001'};

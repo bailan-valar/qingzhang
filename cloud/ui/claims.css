@@ -50,6 +50,39 @@
  .claim-table th:nth-child(2){width:57%}
  .claim-table .claim-compact{display:block;color:var(--green)}
  .claim-table td:last-child,.claim-table th:last-child{padding-right:12px}
- .claim-selection span{margin-left:0}
+.claim-selection span{margin-left:0}
  .claim-items .filters select{min-width:0}
 }
+
+/* 往来单：一张单可关联多笔交易；默认折叠已结清。 */
+.due-tiles small{display:block;margin-top:5px;color:var(--muted);font-size:.78rem}
+.due-table th:nth-child(1){width:24%}
+.due-table th:nth-child(2){width:9%}
+.due-table th:nth-child(3){width:13%}
+.due-table th:nth-child(4){width:13%}
+.due-table th:nth-child(n+5):nth-child(-n+7){width:13.6%}
+.due-table :is(th,td):nth-child(n+5){text-align:right;font-variant-numeric:tabular-nums}
+.due-records .related{width:100%;justify-content:flex-start;white-space:normal;text-align:left;gap:0}
+.due-records .related+ .related{margin-top:6px}
+.due-records .empty{height:90px}
+.due-parties{margin-bottom:var(--gap);padding-bottom:0}
+.due-party-list{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));column-gap:var(--pad);padding:0 var(--pad)}
+.due-party{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:12px 0;border-top:1px solid var(--border);text-align:left;width:100%}
+.due-party:hover{background:#f6faf8}
+.due-party[aria-pressed=true]{color:var(--green)}
+.due-party-name{display:flex;flex-direction:column;gap:2px;min-width:0}
+.due-party-name strong{font-weight:600;overflow-wrap:anywhere}
+.due-party-name small{font-size:.76rem;color:var(--muted)}
+.due-party-money{display:flex;flex-direction:column;align-items:flex-end;gap:2px;font-size:.8rem;white-space:nowrap}
+.due-party-money em{font-style:normal}
+.due-receivable{color:#08745f}.due-payable{color:#9a5b19}
+.due-parties .hint{padding:10px var(--pad) 14px;border-top:1px solid var(--border);font-size:.8rem}
+@media(max-width:760px){
+ .due-table th:nth-child(4),.due-table td:nth-child(4){display:none}
+ .due-table th:nth-child(1){width:30%}
+ .due-table th:nth-child(2){width:12%}
+ .due-table th:nth-child(3){width:15%}
+ .due-table th:nth-child(n+5){width:14.3%}
+ .due-list .filters select{min-width:0}
+}
+@media(max-width:560px){.due-party-list{grid-template-columns:1fr}}

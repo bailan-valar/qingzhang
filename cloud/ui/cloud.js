@@ -4,7 +4,9 @@
 // HttpOnly cookies and every ledger write must match this tab's session.
 const QzCloud=(()=>{
  let epoch=0,refreshId=0,started=false,session='',resetMarker='',instant=false;
- let launchParams=new URLSearchParams();
+ let pendingRefresh=false,refreshTimer=0,refreshing=false;
+ let recovery=null;
+ let launchParams=new URLSearchParams(),shareId='';
  const sessions=typeof BroadcastChannel==='function'?new BroadcastChannel('qingzhang-session'):null;
  const cancelled=()=>new DOMException('会话已变更','AbortError');
  const authFields={
@@ -20,7 +22,8 @@ const QzCloud=(()=>{
  };
 
  function clear(){
-  epoch++;refreshId++;session='';resetMarker='';
+  epoch++;refreshId++;session='';resetMarker='';shareId='';
+  pendingRefresh=false;if(refreshTimer){clearInterval(refreshTimer);refreshTimer=0}refreshing=false;
   // Discard all projections, category indexes and detached draft forms, not
   // just visible markup. Another account may have identical record IDs.
   if(db){
@@ -32,8 +35,9 @@ const QzCloud=(()=>{
   }
   dirty=false;pendingAction=null;portfolio=null;editTarget=null;
   db=null;batch=null;assistance=null;pos=0;
-  selectedBooks.clear();movingBills=[];multiSelecting=false;
+  selectedBooks.clear();movingBills=[];multiSelecting=false;useBookCatalog();
   indexedBook=null;catIndex=null;catKind='支出';catOpen=null;assignIds=[];
+  indexedTagBook=null;indexedTagScope='';tagIndexCache=null;tagOpen=null;tagAssignIds=[];
   claimNames=[];claimIds=[];trend='支出';groupBy='category';hiddenMoney=false;
   selected.clear();activeList=[];showRows=[];reviewFormIds=[];filters={};span='';pageno=1;view='home';
   if(dlg.open)dlg.close();
@@ -49,6 +53,7 @@ const QzCloud=(()=>{
   if(saving)refreshId++;
   const headers={'Content-Type':'application/json','X-Qingzhang':'1'};
   if(protectedRoute&&session)headers['X-Qingzhang-Session']=session;
+  if(protectedRoute&&shareId&&path!=='logout')headers['X-Qingzhang-Share']=shareId;
   if(path==='reset'&&resetMarker)headers['X-Qingzhang-Session']=resetMarker;
   if(protectedRoute&&path!=='data'&&!session)throw Error('请重新登录。');
   let response;
@@ -69,9 +74,16 @@ const QzCloud=(()=>{
    const message=expiredMessage||(db?'登录已过期，请重新登录。':'');
    clear();auth('login',message);throw cancelled();
   }
+  if(shareId&&response.status===404){
+   // Revoke visible and detached drafts before fetching our own workspace.
+   await switchShare('');
+   if(db)toast('共享权限已失效，已返回我的账本。');
+   throw cancelled();
+  }
   if(response.status===409)throw Error(data?.error||'另一台设备已修改账本，请刷新后再处理。');
   if(!response.ok||!data)throw Error(data?.error||(saving?'保存结果未确认，请刷新核实。':'服务暂不可用，请稍后重试。'));
   if(path==='data'){
+   if((data.shareId||'')!==shareId)throw Error('账本身份不符，请重新读取。');
    const next=response.headers.get('X-Qingzhang-Session');
    if(!next||(session&&next!==session)){
     clear();auth('login','会话已变更，请重新登录。');throw cancelled();
@@ -81,8 +93,17 @@ const QzCloud=(()=>{
   return data;
  }
 
- // No email, password, or token is placed in a URL or retained in browser storage.
- function auth(action='login',message='',email='',error=false){
+  // Ask Chromium's password manager to save a successful login. Passwords are
+  // never written to localStorage/sessionStorage or sent anywhere else.
+  function rememberPassword(email,password){
+   try{
+    if(typeof PasswordCredential!=='function'||!navigator.credentials?.store)return;
+    const credential=new PasswordCredential({id:email,password,name:email});
+    Promise.resolve(navigator.credentials.store(credential)).catch(()=>{});
+   }catch{}
+  }
+  // No email, password, or token is placed in a URL or retained in browser storage.
+  function auth(action='login',message='',email='',error=false){
   const [title,submitLabel,hint]=authFields[action];
   const description=instant&&instantHints[action]||hint;
   const tabs=action==='login'||action==='signup';
@@ -92,9 +113,9 @@ const QzCloud=(()=>{
   root.innerHTML=`<main class="qz-auth"><section class="qz-box" aria-label="青账账户">
    <div class="qz-landscape"><div class="qz-mark"><img src="logo.svg" width="39" alt="">青账</div>
     <div class="qz-intro"><strong>独立云账本</strong><span>试用版</span></div>
-    <p>手机和电脑共用一本账。<br>云端与本机分开，原有流水不会自动上传。</p>
+    <p>手机和电脑同步记账。<br>每本账都可以单独管理，按需与他人共享。</p>
    </div>
-   <form method="post" class="qz-form">
+   <form method="post" action="/api/${action}" autocomplete="on" class="qz-form">
     ${tabs?`<div class="qz-tabs">${['login','signup'].map(k=>`<button type="button" data-auth="${k}" aria-pressed="${k===action}">${authFields[k][0]}</button>`).join('')}</div>`:`<h1>${title}</h1>`}
     ${description?`<p class="hint">${description}</p>`:''}
     ${message?`<p class="${error?'warn':'advice'}" role="status">${esc(message)}</p>`:''}
@@ -112,6 +133,12 @@ const QzCloud=(()=>{
    const next=e.target.closest('[data-auth]')?.dataset.auth;
    if(next&&next!==action)auth(next,'',fields.email?.value.trim()||'');
   };
+  if(action==='login')form.addEventListener('keydown',e=>{
+   if(e.key!=='Enter'||e.isComposing||e.keyCode===229||e.ctrlKey||e.metaKey||e.altKey||e.repeat)return;
+   if(!e.target.matches('input[name="email"],input[name="password"]'))return;
+   e.preventDefault();
+   if(form.getAttribute('aria-busy')!=='true')form.requestSubmit();
+  });
   form.onsubmit=async e=>{
    e.preventDefault();
    if(form.getAttribute('aria-busy')==='true')return;
@@ -130,6 +157,7 @@ const QzCloud=(()=>{
    try{
     const result=await request(action,{email,password});
     if(!result.ok)throw Error('请求未完成，请稍后再试。');
+    if((action==='login'||action==='signup')&&result.ok)rememberPassword(email,password);
     if(action==='login'||(action==='signup'&&result.signedIn===true)){
      session='';sessions?.postMessage('changed');
      form.reset();root.replaceChildren();
@@ -181,27 +209,58 @@ const QzCloud=(()=>{
    if(err.name!=='AbortError')retry(err.message,'retry');
   }
  }
+ async function switchShare(next){
+  // Invalidate pending reads, but keep the tab binding across the switch.
+  const binding=session;
+  clear();
+  session=binding;
+  shareId=next;
+  await open();
+ }
  function idle(){
   return db&&!document.hidden&&!busy&&!dlg.open&&!dirty&&
    !document.activeElement?.matches('input,textarea,select');
  }
+ function waitForIdle(){
+  pendingRefresh=true;
+  if(refreshTimer)return;
+  refreshTimer=setInterval(()=>{
+   if(!pendingRefresh){clearInterval(refreshTimer);refreshTimer=0;return}
+   if(idle()&&!selected.size&&!multiSelecting)refresh();
+  },2000);
+ }
+ function refreshed(){pendingRefresh=false;if(refreshTimer){clearInterval(refreshTimer);refreshTimer=0}}
  async function refresh(){
   // Revalidate on foreground even while editing. Replace the view only when idle.
-  if(!db||busy)return;
+  if(!db||busy||refreshing)return;
   const version=++refreshId;
+  refreshing=true;
   try{
    const data=await api('data');
-   if(version!==refreshId||!idle()||selected.size||multiSelecting||data.revision<=db.revision)return;
-   acceptData(data);draw();
+   if(version!==refreshId||!db)return;
+   if(shareId&&data.books?.[0]?.role!==sharedBook().role){
+    await switchShare(shareId);
+    if(db)toast('共享权限已变更，已重新读取账本。');
+    return;
+   }
+   if(!idle()||selected.size||multiSelecting||data.revision<db.revision){waitForIdle();return}
+   // Grants from another owner do not increment our private revision.
+   if(data.revision===db.revision&&JSON.stringify(data.sharedBooks)===JSON.stringify(db.sharedBooks)){refreshed();return}
+   acceptData(data);refreshed();draw();
   }catch(err){
+   refreshed();
    if(err.name!=='AbortError')toast('刷新失败，当前显示上次读取的账本。');
+  }finally{
+   refreshing=false;
   }
  }
  function savedButStale(){
+  recovery={shareId,view,filters:{...filters},span,books:[...selectedBooks]};
   clear();
   retry('已保存到云端，未能刷新最新数据。请重新读取，不要重复提交。','retry');
  }
  async function start(){
+  shareId=recovery?.shareId||'';
   if(!started){
    started=true;
    document.title='青账 · 独立云账本';
@@ -245,14 +304,20 @@ const QzCloud=(()=>{
   // Only non-sensitive view and book selectors may survive sign-in.
   launchParams=new URLSearchParams();
   for(const key of ['view','book'])for(const value of query.getAll(key)){
-   if(/^[a-z,]{1,40}$/.test(value))launchParams.append(key,value);
+   if(/^[a-z,]{1,40}$/.test(value)||(key==='book'&&/^[a-f0-9-]{36}$/.test(value)))launchParams.append(key,value);
   }
-  return open();
+  const done=await open();
+  if(recovery&&db){
+   const r=recovery;recovery=null;
+   setBookScope(r.books);span=r.span||span;
+   navigate(r.view||'home',r.filters||{});
+  }
+  return done;
  }
 
  function identity(){
   const email=esc(db.accountEmail||'');
   return `<div class="qz-user"><span title="${email}">${email}</span>${view==='db'?'':btn('logout','退出登录','link')}</div>`;
  }
- return {start,request,logout,savedButStale,identity};
+ return {start,request,logout,savedButStale,identity,switchShare};
 })();

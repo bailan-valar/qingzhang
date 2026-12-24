@@ -4,10 +4,10 @@
   "type": "module",
   "scripts": {
     "build": "node build.mjs",
-    "build:pages": "npm run build && node pages.mjs",
+    "build:pages": "npm run build && node --env-file-if-exists=.env.pages pages.mjs",
     "test": "npm run build && node --test tests/*.test.mjs",
-    "test:db": "node tests/pg.mjs && node tests/plugin.test.mjs --database",
-    "test:browser": "npm run build && node tests/browser.mjs && node tests/browser.mjs --pkce && node tests/browser.mjs --instant && node tests/plugin-ui.mjs",
+    "test:db": "node tests/pg.mjs && node tests/plugin.test.mjs --database && node tests/sharing-db.mjs",
+    "test:browser": "npm run build && node tests/browser.mjs && node tests/browser.mjs --pkce && node tests/browser.mjs --instant && node tests/plugin-ui.mjs && node tests/sharing-ui.mjs && node tests/book-scope-ui.mjs && node tests/tags-ui.mjs && node tests/dues-ui.mjs && node tests/intake-ui.mjs && node tests/login-ui.mjs",
     "test:all": "npm run check && npm run test:db && npm run test:browser",
     "check": "npm test && wrangler deploy --dry-run",
     "dev": "npm run build && wrangler dev",

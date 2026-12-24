@@ -35,10 +35,13 @@
 }
 @media(max-width:400px){.bk-compact .bk-name svg{display:none}.bk-summary .bk-choice{padding-inline:6px}}
 
-/* A check mark signals that the two expense books can be combined. */
+/* A check mark signals that several books can be combined. */
 .bk-chooser,.bk-stats-header{display:flex;align-items:center;gap:12px;margin-bottom:var(--gap)}
 .bk-stats-header{justify-content:space-between;margin-bottom:16px}
 .bk-chooser .bk-compact,.bk-stats-header .stat-modes{margin-bottom:0}
+#book-scope{max-width:1490px;margin-inline:auto}
+.bk-scope-note{display:flex;align-items:center;gap:8px;padding:10px 14px;border-radius:10px;background:#edf5f2;color:#506b63;line-height:1.6;font-size:.83rem;margin-bottom:var(--gap)}
+.bk-scope-note svg{flex:none;color:#3b7f70}
 .bk-mode{min-width:80px;flex:none;height:38px;gap:6px;padding:0 14px;border-radius:10px;font-size:.86rem}
 .bk-mode[aria-pressed=true]{background:var(--green);color:#fff}
 .bk-check{display:grid;place-items:center;flex:none;width:16px;height:16px;border:1.4px solid #99aca8;border-radius:5px;background:#fff}
@@ -48,6 +51,7 @@
 .bk-mode:focus-visible,.bk-choice:focus-visible{outline:2px solid var(--green);outline-offset:3px}
 @media(max-width:680px){
  .bk-chooser,.bk-stats-header{gap:8px;margin-bottom:13px}
+ .bk-scope-note{font-size:.78rem;padding:9px 11px;gap:6px}
  .bk-chooser .bk-compact{width:auto;flex:1;gap:2px}
  .bk-compact .bk-name{font-size:clamp(.75rem,3.1vw,.83rem);gap:4px}
  .bk-mode{min-width:66px;height:37px;padding:0 9px;font-size:.82rem;gap:4px}
@@ -69,4 +73,67 @@
  .bk-chooser .bk-compact{flex-basis:100%}
  .bk-summary .bk-check{position:static}
  .bk-summary .bk-name{flex-wrap:wrap;white-space:normal;gap:3px}
+}
+.bk-compact{max-width:100%;min-width:0;flex-wrap:wrap}
+.bk-compact .bk-choice{height:auto;min-height:36px}
+.bk-name,.btxt,.trend .cardtitle h2,.stat-panel .cardtitle h2{white-space:normal;overflow-wrap:anywhere}
+.bk-summary .bk-name{min-width:0}
+.bk-summary .bk-choice{min-width:0}
+.bk-compact .bk-name{min-width:0}
+.bk-compact .bk-choice{max-width:100%}
+@media(max-width:680px){
+ .bk-chooser .bk-compact:has(:nth-child(4)){flex-basis:100%}
+ .bk-chooser:has(.bk-choice:nth-child(4)){flex-wrap:wrap;justify-content:flex-end}
+ .bk-compact:has(.bk-choice:nth-child(4)) .bk-choice{padding-inline:10px}
+ .bk-summary:has(.bk-choice:nth-child(4)){grid-template-columns:repeat(2,minmax(0,1fr))}
+ .bk-summary .bk-name{padding-right:2px}
+ .rq-options label span{overflow-wrap:anywhere;white-space:normal}
+}
+
+/* Book scope is a select-style dropdown in the left sidebar. */
+#book-scope{position:relative;z-index:20;max-width:none;margin:0 0 8px;padding:0 2px 8px;border-bottom:1px solid #ecf0ef}
+.bk-picker{position:relative}
+.bk-picker-button{width:100%;min-height:38px;padding:0 10px;gap:7px;justify-content:flex-start;border:1px solid #dce5e3;border-radius:10px;background:#fff;color:var(--ink);font-size:.88rem;font-weight:600;text-align:left}
+.bk-picker-button:hover{border-color:#8ecab7;background:#f5fbf8;color:var(--green)}
+.bk-picker-button[aria-expanded=true]{border-color:#5eb39f;color:var(--green);box-shadow:0 0 0 3px #5eb39f1f}
+.bk-picker-button>svg:first-child{color:var(--green)}
+.bk-picker-button>svg:last-child{margin-left:auto;color:#6d8681;transition:transform .15s}
+.bk-picker-button[aria-expanded=true]>svg:last-child{transform:rotate(180deg)}
+.bk-picker-value{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.bk-picker-panel{position:absolute;left:0;top:calc(100% + 5px);z-index:30;width:100%;padding:8px;border:1px solid #d6e5df;border-radius:13px;background:#fff;box-shadow:0 14px 32px #173f3430,0 2px 6px #173f3414}
+.bk-side-head{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:1px 4px 5px}
+.bk-side-title{font-size:.78rem;font-weight:600;color:#82908f;letter-spacing:.02em}
+#book-scope .bk-chooser{display:block;margin:0}
+#book-scope .book-bar{display:flex;flex-direction:column;align-items:stretch;gap:1px;width:100%;margin:0;padding:0;border-radius:0;background:none}
+#book-scope .bk-choice{width:100%;min-height:32px;height:auto;padding:6px 8px;justify-content:flex-start;gap:7px;border-radius:8px;line-height:1.35;text-align:left}
+#book-scope .bk-choice:hover{background:#eff9f5}
+#book-scope .bk-choice[aria-pressed=true]{background:var(--light);box-shadow:none;color:var(--green)}
+#book-scope .bk-name{min-width:0;width:100%;font-size:.88rem;gap:7px;white-space:normal;overflow-wrap:anywhere}
+#book-scope .bk-name>svg{width:16px;height:16px}
+#book-scope .bk-choice .bk-check{width:16px;height:16px;border-radius:5px}
+#book-scope .bk-mode{min-width:0;height:26px;padding:0 8px;gap:4px;border-radius:7px;font-size:.76rem;flex:none}
+#book-scope .bk-mode svg{width:13px;height:13px}
+.bk-picker-sep{height:1px;margin:6px 2px 5px;background:#e6eeeb}
+.bk-manage-option{width:100%;min-height:32px;padding:6px 8px;justify-content:flex-start;gap:7px;border-radius:8px;font-size:.88rem;font-weight:560;text-align:left}
+.bk-manage-option>svg:first-child{width:16px;height:16px;color:var(--green)}
+.bk-manage-option>svg:last-child{width:13px;height:13px;margin-left:auto;color:#7d938f;transform:rotate(-90deg)}
+.bk-manage-option:hover{background:#eff9f5;color:var(--green)}
+.bk-picker-button:focus-visible,.bk-manage-option:focus-visible{outline:2px solid var(--green);outline-offset:2px}
+
+/* The sidebar also carries the book picker, so keep its desktop navigation compact. */
+@media(min-width:1021px){
+ aside:has(#book-scope .bk-picker)>.logo{padding-block:15px}
+ aside:has(#book-scope .bk-picker) nav .nav{height:40px;margin-bottom:2px;gap:11px}
+ aside:has(#book-scope .bk-picker) nav .navhead{margin-top:6px;padding:10px 14px 6px;font-size:.78rem}
+ aside:has(#book-scope .bk-picker) .bottom{padding-top:9px}
+ aside:has(#book-scope .bk-picker) .bottom .nav{height:40px;margin-bottom:2px}
+ aside:has(#book-scope .bk-picker) .qz-user{padding-top:3px;gap:3px}
+ aside:has(#book-scope .bk-picker) .profile{margin-top:5px;padding:13px 8px 4px}
+ aside:has(#book-scope .bk-picker){padding-bottom:8px}
+}
+@media(max-width:1020px){
+ #book-scope .bk-picker-button{min-height:42px}
+ #book-scope .bk-choice{min-height:38px;padding:8px 10px}
+ #book-scope .bk-mode{height:30px;padding:0 10px}
+ .bk-manage-option{min-height:40px;padding:8px 10px}
 }

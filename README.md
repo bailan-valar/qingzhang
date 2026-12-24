@@ -8,14 +8,16 @@
 
 | 场景 | 操作 |
 | --- | --- |
+| 账本管理 | 新建多本账，按成员码分别授权只读或可记账，切换共享视图，调整权限或撤销访问 |
 | 日常记账 | 记录收支、转账和还款，预览查重，按日期、账本、账户和分类查明细 |
 | 账户与往来 | 设置账户持有人、所属账本、别名、分组和基准余额，跟踪借还本金及部分还款 |
 | 账本与分类 | 汇总个人和家庭账本，管理多级分类，批量调整明细分类和账本，查看分类统计 |
+| 标签与明细 | 在「标签管理」管理层级不限的标签，在流水详情为一笔账单添加多个标签，按标签搜索和筛选，父标签包含全部下级 |
 | 退款与报销 | 从原支出登记退款和报销回款，按公司汇总垫付和待报销款，批量调整所属公司 |
-| 账单核对 | 查看已有微信和支付宝导入批次，对已有支付宝核对单逐笔或批量保存意见，相似记录由浏览器本地匹配 |
+| 账单核对 | 在网页「导入记录」点「导入账单」选择微信 .xlsx 或支付宝 .csv；也可通过对话端 `ledger.py remote import --file` 导入上述文件及农行活期明细、农行信用卡对账单、招行交易流水、招行信用卡对账单 PDF 到待审核队列。在「待整理」统一筛选正式待审核记录，补全用途、分类和账户，处理重复佐证、排除或确认入账；保留原导入证据与正式流水关联。「测试核对」仅保留旧测试区支付宝核对单 |
 | 数据导出 | 导出当前版本的 JSON 副本，或按需导出明细、账户和报销 CSV |
 
-保存核对意见不会自动入账。网页暂未开放账单文件上传、任意更正流水或撤销。跨设备操作时，刷新页面可读取最新账本。如果其他页面已经保存变更，当前页面需刷新并重新核对。
+保存核对意见和上传账单都不会自动入账：新账单只保存为待审核导入记录，仍需后续审核。当前不支持任意更正流水或撤销。跨设备操作时，刷新页面可读取最新账本。如果其他页面已经保存变更，当前页面需刷新并重新核对。
 
 ### ChatGPT 插件
 
@@ -33,9 +35,11 @@
    npm run check
    ```
 
+   对话端导入 PDF 银行账单还需要 Python 依赖：`python -m pip install -r requirements.txt`（包含 `openpyxl` 和 `pypdf`）。
+
 2. 在新的 Supabase 项目中依次执行 [001](cloud/supabase/migrations/001_ledger.sql) 和 [002](cloud/supabase/migrations/002_workspace.sql)。已安装 001 且未使用的旧站只执行 002。旧版有流水或未过期的预览时，002 会拒绝升级，详见[升级条件](cloud/README.md#1-安装或升级数据库)。
-3. 创建 Supabase Edge Function `qz-ledger`，上传 [cloud/domain](cloud/domain) 下的四个文件，启用 `verify_jwt` 并部署。
-4. 选择 Cloudflare Pages 直接上传或 Workers 命令行发布。[cloud/ui](cloud/ui) 包含 静态文件，Pages 上传包另含 API 入口和路由。请仅发布构建产物。
+3. 依次安装 [003](cloud/supabase/migrations/003_dialog.sql)、[账本共享迁移](cloud/supabase/migrations/20261223111218_book_sharing.sql)、[导入迁移](cloud/supabase/migrations/20261223232000_import.sql)、[账号状态迁移](cloud/supabase/migrations/20261223234500_active_user.sql) 和[账单标签迁移](cloud/supabase/migrations/20261224001500_bill_tags.sql)。在 `qz-ledger` 上传 `index.ts`、`workspace.mjs`、`sharing.mjs`、`logic.mjs`、`categories.mjs`、`claims.mjs` 和 `tags.mjs`，启用 `verify_jwt` 并部署。设备和插件服务可选。
+4. 选择 Cloudflare Pages 直接上传或 Workers 命令行发布。[cloud/ui](cloud/ui) 包含静态文件，Pages 上传包另含 API 入口和路由。请仅发布构建产物。
 5. 设置 Supabase Site URL，完成注册、登录和密码重置验收。团队外邮箱收信需要配置自有 SMTP。短期试用可按[免验证注册说明](cloud/README.md#临时免验证注册)同时调整站点和 Supabase，找回密码仍需邮件。
 
 ## 数据边界

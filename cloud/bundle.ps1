@@ -10,16 +10,19 @@ $files=@(
   'cloud/bundle.ps1','cloud/build.mjs','cloud/worker.mjs',
   'cloud/pages.mjs','cloud/wrangler.jsonc','cloud/package.json',
   'cloud/package-lock.json','cloud/ui/accounts.css','cloud/ui/accounts.js',
-  'cloud/ui/app.js','cloud/ui/art.svg','cloud/ui/assistant.css',
+  'cloud/ui/management.css','cloud/ui/management.js','cloud/domain/sharing.mjs',
+  'cloud/supabase/migrations/20261223111218_book_sharing.sql','cloud/tests/catalog-logic.test.mjs',
+  'cloud/tests/sharing-db.mjs','cloud/tests/sharing-ui.mjs','cloud/tests/account-time.test.mjs',
+  'cloud/ui/app.js','cloud/ui/art.svg','cloud/ui/assistant.css','cloud/ui/bill-import.js',
   'cloud/ui/assistant.js','cloud/ui/books.css','cloud/ui/books.js',
-  'cloud/ui/categories.css','cloud/ui/categories.js','cloud/ui/category-stats.css',
+ 'cloud/ui/categories.css','cloud/ui/categories.js','cloud/ui/category-stats.css','cloud/ui/tags.css','cloud/ui/tags.js','cloud/ui/dues.js',
   'cloud/ui/category-stats.js','cloud/ui/claims.css','cloud/ui/claims.js',
   'cloud/ui/data.js','cloud/ui/logo.svg','cloud/ui/similarity.js',
   'cloud/ui/style.css','cloud/ui/transfers.css','cloud/ui/transfers.js',
   'cloud/ui/index.html','cloud/ui/cloud.css','cloud/ui/cloud.js',
   'cloud/ui/confirm.html','cloud/ui/confirm.js','cloud/ui/_headers',
   'cloud/domain/index.ts','cloud/domain/workspace.mjs','cloud/domain/categories.mjs',
-  'cloud/domain/logic.mjs','cloud/supabase/migrations/001_ledger.sql','cloud/supabase/migrations/002_workspace.sql',
+ 'cloud/domain/logic.mjs','cloud/domain/claims.mjs','cloud/domain/tags.mjs','cloud/supabase/migrations/001_ledger.sql','cloud/supabase/migrations/002_workspace.sql',
   'cloud/supabase/templates/confirm-signup.html','cloud/supabase/templates/reset-password.html','cloud/tests/ledger.sql',
   'cloud/tests/pg.mjs','cloud/tests/browser.mjs','cloud/tests/database.mjs',
   'cloud/tests/worker.test.mjs','cloud/tests/pages.test.mjs','cloud/tests/workspace.sql',
@@ -28,7 +31,9 @@ $files=@(
   'cloud/ui/plugin.html','cloud/ui/plugin.js','cloud/ui/plugin.css',
   'cloud/domain/plugin.ts','cloud/domain/plugin.mjs','cloud/domain/plugin-tools.mjs',
   'cloud/supabase/migrations/004_plugin.sql','cloud/tests/plugin.sql','cloud/tests/plugin-ui.mjs',
-  'cloud/tests/plugin.test.mjs','cloud/tests/plugin-tools.test.mjs'
+  'cloud/tests/plugin.test.mjs','cloud/tests/plugin-tools.test.mjs',
+  'cloud/supabase/migrations/20261224001500_bill_tags.sql','cloud/tests/tags.test.mjs','cloud/tests/tags.sql','cloud/tests/tags-ui.mjs',
+  'cloud/tests/bill-import.test.mjs','cloud/tests/fixtures/synthetic-wechat.xlsx'
 )
 Add-Type -AssemblyName System.IO.Compression.FileSystem
 $verified=foreach ($entry in $files) {

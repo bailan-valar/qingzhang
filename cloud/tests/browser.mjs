@@ -57,9 +57,9 @@ function fakeLedger() {
     if(action==='data')return json({...projectCategories(data),accountEmail:addressFor(owner)});
     if(payload.revision!==data.revision)return json({error:'账本已在其他页面更新，请刷新后再提交。'},409);
     const id='QZ-'+randomUUID();
-    const day=new Date(Date.now()+8*3600000).toISOString().slice(0,10);
+    const now=new Date(Date.now()+8*3600000).toISOString();
     let operation;
-    try{operation=plan(data,action,payload,id,day);}
+    try{operation=plan(data,action,payload,id,now.slice(0,10),now.slice(11,16));}
     catch(error){return json({error:error.message},400);}
     const {changes,result}=operation;
     if(action==='preview'){
@@ -70,6 +70,13 @@ function fakeLedger() {
     const next=structuredClone(data);
     for(const {kind,key,value} of changes){
       if(kind==='note'){next.review.notes[key]=value;continue;}
+      if(kind==='import'||kind==='batch'){
+        const list=kind==='import'?next.imports:next.batches;
+        const index=list.findIndex(row=>row.scope+'-'+row.id===key);
+        if(index!==-1)list.splice(index,1);
+        if(value!==null)list.push(value);
+        continue;
+      }
       const list={ledger:next.ledger,category:next.categories,base:next.accountBases,pref:next.accountPrefs}[kind];
       const index=list.findIndex(row=>(row.id??row.name)===key);
       if(index!==-1)list.splice(index,1);
@@ -178,6 +185,14 @@ function seedReviews(data){
 async function run(){
   mkdirSync(resultDir,{recursive:true});
   const {transport,mailbox,book}=fakeAuth();
+  // The in-memory ledger starts with default roots only; add a small real
+  // hierarchy so the category picker's tree browsing and search can be tested.
+  const pickerData=book(user);
+  const eat=projectCategories(pickerData).categories.find(n=>n.kind==='支出'&&!n.parentId&&n.name==='吃');
+  pickerData.categories.push(
+    {id:'test-coffee',kind:'支出',name:'咖啡',parentId:eat.id},
+    {id:'test-snacks',kind:'支出',name:'零食饮料',parentId:eat.id}
+  );
   const server=http.createServer(async (req,res)=>{
     try{
       const chunks=[];for await(const part of req)chunks.push(part);
@@ -315,7 +330,7 @@ async function run(){
         await panel.locator('input[value="家庭共同开支"]').check();
         assert.ok(await panel.locator('input[name=company]').isDisabled());
         await panel.locator('.ct-picker summary').click();
-        await panel.locator('.ct-choices button').filter({hasText:'日用购物'}).first().click();
+        await panel.getByRole('button',{name:'日用购物',exact:true}).click();
         await panel.locator('[data-go=aiStart]').click();
         await page.locator('[data-go=aiBack]').click();
         assert.ok(await panel.locator('input[value="家庭共同开支"]').isChecked());
@@ -475,6 +490,35 @@ async function run(){
       assert.equal(book(user).ledger.length,dupe?2:1);
     }
     await record();await checkWidth();
+    {
+      // Category selection is a searchable tree: browse level by level or
+      // search an arbitrary depth without losing the selected full path.
+      const before=JSON.stringify(book(user));
+      await page.locator('[data-go="new"]').first().click();
+      const picker=page.locator('#panel .ct-picker');
+      await picker.locator('summary').click();
+      const option=name=>picker.locator('.ct-option[aria-label="'+name+'"]');
+      assert.equal(await option('咖啡').isVisible(),false);
+      assert.equal(await option('吃').isVisible(),true);
+      await picker.getByRole('button',{name:'展开或收起 吃 的子分类',exact:true}).click();
+      assert.equal(await option('咖啡').isVisible(),true);
+      await option('咖啡').click();
+      assert.equal(await picker.locator('.ct-value-label').innerText(),'吃 › 咖啡');
+      await picker.locator('summary').click();
+      assert.equal(await option('咖啡').isVisible(),true);
+      assert.equal(await option('咖啡').getAttribute('aria-pressed'),'true');
+      await picker.locator('.ct-search').fill('零食');
+      assert.equal(await option('零食饮料').isVisible(),true);
+      assert.equal(await option('咖啡').isVisible(),false);
+      assert.match(await picker.locator('.ct-opt-path:visible').first().innerText(),/吃 › 零食饮料/);
+      await picker.locator('.ct-search').press('Enter');
+      assert.equal(await picker.locator('.ct-value-label').innerText(),'吃 › 零食饮料');
+      assert.equal(await picker.locator('details').evaluate(el=>el.open),false);
+      page.once('dialog',dialog=>dialog.accept());
+      await page.locator('#panel [data-go="close"]').last().click();
+      await page.locator('#panel').waitFor({state:'hidden'});
+      assert.equal(JSON.stringify(book(user)),before);
+    }
     await page.setViewportSize({width:1280,height:820});
     await record(true);
     await page.locator('[data-go="nav:home"]').first().click();
@@ -486,9 +530,19 @@ async function run(){
     await page.locator('#panel [name=ownerType]').selectOption('本人');
     await page.locator('#panel [name=book]').selectOption('个人支出');
     await type('alias','模拟零钱');
+    const snapshot={name:'现金',date:'2021-03-08',time:'09:05',amount:13207};
+    await type('date',snapshot.date);await type('time',snapshot.time);await type('amount','132.07');
     await click('保存账户');
     await msg('账户已保存到云端');
     assert.equal(book(user).accountPrefs[0].alias,'模拟零钱');
+    assert.deepEqual(book(user).accountBases,[snapshot]);
+    await msg('09:05');await msg('76.05');
+    await click('编辑账户');
+    assert.equal(await page.locator('#panel [name=time]').inputValue(),snapshot.time);
+    await page.setViewportSize({width:390,height:844});
+    await checkWidth();await capture('balance-time-mobile');
+    await click('取消');
+    await page.setViewportSize({width:1280,height:820});
     const otherTab=await context.newPage();
     await otherTab.goto(origin);await otherTab.getByText('最近流水').waitFor({timeout:6000});
     await page.locator('[data-go="logout"]').first().click();
@@ -510,6 +564,49 @@ async function run(){
     await click('保存新密码');await msg('密码已更新');
     await login(email,secondPassword);await msg('最近流水');
     await page.reload();await msg('最近流水');
+    {
+      // Manual import: choose a local WeChat export, preview, confirm, and read back
+      // one pending batch. Re-uploading the same file only adds an empty batch.
+      const beforeRev=book(user).revision,ledgerCount=book(user).ledger.length;
+      const fixture=readFileSync(new URL('./fixtures/synthetic-wechat.xlsx',import.meta.url));
+      await page.locator('[data-go="nav:inbox"]').first().click();
+      await msg('导入记录');
+      assert.equal(await page.getByRole('button',{name:'导入账单',exact:true}).count(),1);
+      await page.locator('#importFile').setInputFiles({name:'synthetic-wechat.xlsx',
+        mimeType:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',buffer:fixture});
+      const importPanel=page.locator('#panel[data-purpose="importConfirm"]');
+      await importPanel.waitFor();
+      const previewText=await importPanel.innerText();
+      assert.match(previewText,/微信导入/);assert.match(previewText,/4 笔/);
+      assert.match(previewText,/32\.50/);assert.match(previewText,/28\.00/);
+      assert.match(previewText,/文件内标记疑点/);
+      await capture('import-preview-1280');
+      assert.equal(book(user).imports.length,0);
+      await importPanel.getByRole('button',{name:'确认导入',exact:true}).click();
+      await page.getByText(/WX-0001/).first().waitFor();
+      assert.equal(book(user).revision,beforeRev+1);
+      assert.equal(book(user).ledger.length,ledgerCount);
+      assert.equal(book(user).imports.length,4);
+      assert.equal(book(user).batches.length,1);
+      const wx=book(user).batches[0];
+      assert.equal(wx.id,'WX-0001');assert.equal(wx.added,4);assert.equal(wx.total,4);
+      assert.ok(book(user).imports.every(row=>row.status==='待审核'&&row.source==='微信导入'&&row.amount>0));
+      await capture('import-batch-1280');
+      await page.getByRole('button',{name:'导入账单',exact:true}).click();
+      await page.locator('#importFile').setInputFiles({name:'synthetic-wechat.xlsx',
+        mimeType:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',buffer:fixture});
+      await importPanel.waitFor();
+      await importPanel.getByRole('button',{name:'确认导入',exact:true}).click();
+      await page.getByText('未新增记录',{exact:false}).first().waitFor();
+      assert.equal(book(user).revision,beforeRev+2);
+      assert.equal(book(user).ledger.length,ledgerCount);
+      assert.equal(book(user).imports.length,4);
+      const duplicateBatch=book(user).batches.find(b=>b.id==='WX-0002');
+      assert.ok(duplicateBatch);assert.equal(duplicateBatch.added,0);assert.equal(duplicateBatch.total,4);
+      await page.locator('[data-go="nav:home"]').first().click();
+      await msg('最近流水');
+      await page.reload();await msg('最近流水');
+    }
     await page.locator('[data-go^="bill:"]').first().click();
     await click('登记退款');
     await type('金额','3.01');await type('账户','现金');await type('备注','模拟退款');
@@ -526,6 +623,7 @@ async function run(){
     await original.click();await click('移动账本');await click('确认移动');
     await msg('已将 1 笔支出移至「家庭共同开支」');
     await msg('共 1 笔');
+    await page.locator('#book-scope .bk-picker-button').click();
     await page.locator('[data-go="switchBook:家庭共同开支"]').click();
     await msg('共 2 笔');
     await msg('25.00');
@@ -539,6 +637,7 @@ async function run(){
     assert.ok(linked.every(r=>r.book==='家庭共同开支'&&r.category==='吃'&&r.sub==='模拟餐饮'));
     assert.equal(linked.find(r=>r.kind==='支出').net,2500);
     assert.equal(copy.accountPrefs[0].alias,'模拟零钱');
+    assert.deepEqual(copy.accountBases,[snapshot]);
     assert.ok(!JSON.stringify(copy).includes(email));
     assert.deepEqual(errors,[]);
     assert.equal(book(user2).ledger.length,0);

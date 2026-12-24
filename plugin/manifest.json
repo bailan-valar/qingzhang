@@ -1,0 +1,9 @@
+{
+  "id": "personal-ledger-imports",
+  "name": "账单导入记录",
+  "version": "1.1.1",
+  "minAppVersion": "1.6.0",
+  "description": "按交易对方汇总频次、批量分类与预览支出，按批次逐笔核对微信和支付宝账单。",
+  "author": "LifeOS",
+  "isDesktopOnly": true
+}

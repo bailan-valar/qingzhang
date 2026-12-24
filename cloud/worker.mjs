@@ -5,7 +5,7 @@ const RESET = '__Host-qz-recovery';
 const PKCE = '__Host-qz-pkce';
 const TAB = 'X-Qingzhang-Session';
 const authActions = ['signup','login','forgot','resend','reset'];
-const businessActions=['data','preview','manual','review','account','company','category','classify','book'];
+const businessActions=['data','preview','manual','review','account','company','category','classify','book','manage','import','tag','tagging','claim','bearer'];
 const mutations=businessActions.filter(action=>!['data','preview'].includes(action));
 const limit = 16 * 1024;
 
@@ -292,9 +292,15 @@ async function api(req,env,transport) {
   const plugin=pluginApis.includes(action)&&url.origin===env.QZ_PLUGIN_ORIGIN&&url.protocol==='https:';
   if ((!isAuth&&!plugin&&!businessActions.includes(action)&&action!=='logout')||url.search) throw new Problem(404,'接口不存在。');
   if (req.method!==(['data','plugin-session'].includes(action)?'GET':'POST')) throw new Problem(405,'请求方式不支持。');
+  // The custom header is the CSRF boundary: browsers cannot add it to a
+  // cross-site form, and a cross-origin fetch needs a preflight this facade
+  // never grants. Some iOS in-app webviews omit Origin or send Origin: null
+  // on same-origin POSTs, so only reject Origin/Sec-Fetch-Site when they make
+  // an explicit conflicting claim. Missing or masked values stay compatible.
+  const originHeader=req.headers.get('Origin'), fetchSite=req.headers.get('Sec-Fetch-Site');
   if (req.headers.get('X-Qingzhang')!=='1' ||
-      (req.headers.get('Sec-Fetch-Site')||'same-origin')!=='same-origin' ||
-      (req.method==='POST' || req.headers.has('Origin')) && req.headers.get('Origin')!==url.origin) {
+      originHeader!==null && originHeader!=='null' && originHeader!==url.origin ||
+      fetchSite!==null && fetchSite!=='none' && fetchSite!=='same-origin') {
     throw new Problem(403,'请从青账站点访问。');
   }
   if (isAuth) {
@@ -312,14 +318,22 @@ async function api(req,env,transport) {
   if (!token) expired();
   const send=gateway(env,transport);
   if(plugin)return pluginSession(req,url.origin,action,send,token,marker);
-  const payload=action==='data'?{}:await body(req,['review','classify','book','company'].includes(action)?2400000:limit);
+  const payload=action==='data'?{}:await body(req,['review','classify','book','company','import','tagging','claim','bearer'].includes(action)?2400000:limit);
+  const share=req.headers.get('X-Qingzhang-Share');
+  if (Object.hasOwn(payload,'shareId')) bad('请先切换到账本。');
+  if (share!==null) {
+    if (!/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(share)) bad('共享账本编号不正确。');
+    payload.shareId=share;
+  }
   const r=await send('/functions/v1/qz-ledger',{action,payload},token);
   if ([401,403].includes(r.status)) expired();
   if (!r.success || !r.value) {
+    if (share && r.status===404 && r.value?.code==='share') throw new Problem(404,'共享权限已失效。');
     if (r.status===409) throw new Problem(409,'账本已在其他页面更新，请刷新后再提交。');
     if (r.status===400 && r.value?.code==='validation'&&typeof r.value.error==='string') bad(r.value.error.slice(0,180));
     throw new Problem(502,'账本操作失败，请检查数据库配置。');
   }
+  if ((r.value.shareId??null)!==share) throw new Problem(502,'读取账本身份不符。');
   return answer(r.value,200,[],marker);
 }
 export async function handle(req,env,transport=fetch) {

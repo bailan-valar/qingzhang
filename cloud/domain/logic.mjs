@@ -1,4 +1,7 @@
 import { CategoryTree, bookFields, bookFor, oldFun } from './categories.mjs';
+import { TagTree } from './tags.mjs';
+import { buildClaims } from './claims.mjs';
+import { toClaimStore } from './claim-store.mjs';
 
 // Pure validation and change planning. The caller applies all changes at one revision.
 const company = '公司代报销';
@@ -6,6 +9,7 @@ const purposes = [company, '个人日常支出', '家庭共同开支', oldFun];
 const groups = ['个人资产', '负债', '家庭共同', '往来款', '借款来源', '待分类'];
 const transfers = ['转账', '还款'];
 const credits = ['退款', '报销回款'];
+const minute = /^(?:[01]\d|2[0-3]):[0-5]\d$/;
 const unknown = new Set([
   '', '—', '-', '/', '?', '？', '未知', '不详', '未说明', '未说明账户', '待定', '待确认', '待核实',
   '待补充', '待补充账户', '待核对', '微信', '微信支付', '支付宝', '支付宝支付', '银联', '云闪付',
@@ -58,10 +62,14 @@ function companyName(name) {
     '请填写实际报销公司名称。');
   return value;
 }
-function spendingPurpose(book, purpose) {
-  if (book === undefined || book === '') return purpose;
-  const fields = bookFields(book);
-  check(purpose === '' || bookFor(purpose) === book, '账本与支出用途不一致。');
+function spendingPurpose(book, purpose, books) {
+  if (book === undefined || book === '') {
+    const fallback = bookFor(purpose);
+    if (fallback) bookFields(fallback, books);
+    return purpose;
+  }
+  const fields = bookFields(book, books);
+  check(purpose === '' || bookFor(purpose) === bookFor(fields.purpose), '账本与支出用途不一致。');
   return purpose || fields.purpose;
 }
 
@@ -104,6 +112,8 @@ function movement(data, entry, row, tree) {
   check(['收支', '借款', '还款', '内部转账'].includes(mode), '请选择转账性质。');
   check(row.kind === (mode === '还款' ? '还款' : '转账'), '交易类型和转账性质不一致。');
   check(from?.book && to?.book && fromOwner && toOwner, '请先在账户管理中设置双方账户的持有人和所属账本。');
+  const expense = bookFields(from.book, data.books);
+  bookFields(to.book, data.books);
   // Snapshot both ends from the server's current revision, never from the form.
   Object.assign(row, {
     transferMode: mode, fromBook: from.book, toBook: to.book, fromOwner, toOwner,
@@ -134,7 +144,7 @@ function movement(data, entry, row, tree) {
       };
     };
     return { row, sides: [
-      side('支出', account, toAccount, bookFields(from.book)),
+      side('支出', account, toAccount, expense),
       side('收入', toAccount, account, { book: to.book }),
     ] };
   }
@@ -176,14 +186,18 @@ function prepareEntry(data, entry, today, tree) {
     if (entry['转账性质'] === '还款') fields.push('借款原单');
   } else fields.push('账户');
   if (credit) fields.push('原单');
-  const purpose = spendingPurpose(entry['账本'], text(entry['支出用途'] ?? '', 30));
+  const purpose = spend ? spendingPurpose(entry['账本'], text(entry['支出用途'] ?? '', 30), data.books) : '';
   if (spend) fields.push('支出用途', '账本');
+  if (kind === '收入') {
+    fields.push('账本');
+    if ('账本' in entry && entry['账本'] !== '') bookFields(entry['账本'], data.books);
+  }
   if (spend && purpose === company) fields.push('报销公司');
   if (spend || kind === '收入') fields.push('分类编号', '一级分类', '二级分类', '项目');
   record(entry, fields);
   const date = day(entry['日期'], today);
   const time = text(entry['时间'] ?? '', 5);
-  check(!time || /^(?:[01]\d|2[0-3]):[0-5]\d$/.test(time), '时间应为 HH:mm。');
+  check(!time || minute.test(time), '时间应为 HH:mm。');
   const amount = cents(entry['金额']);
   const memo = text(entry['备注'], 300);
   check(memo && memo !== '—', '请填写事项说明。');
@@ -208,6 +222,10 @@ function prepareEntry(data, entry, today, tree) {
     party: text(entry['商户'] ?? '', 150), source: '手动记账', original: '',
     net: move || credit ? 0 : amount, outstanding: purpose === company ? amount : 0,
   };
+  // 承担方 is independent from the consumption category. New expenses persist
+  // it explicitly; older rows are still interpreted from purpose/book until
+  // their one-time backfill.
+  if (spend) row.bearer = purpose === company ? '公司' : purpose === '家庭共同开支' ? '家庭' : '本人';
   if (categoryId) row.categoryId = categoryId;
   if (entry['账本']) row.book = entry['账本'];
   if (purpose === company) row.company = companyName(entry['报销公司']);
@@ -227,7 +245,8 @@ function prepareEntry(data, entry, today, tree) {
     '累计退款和报销回款不能超过原支出。');
   row.original = original.id;
   row.purpose = original.purpose;
-  if (bookFor(original.purpose)) Object.assign(row, bookFields(bookFor(original.purpose)));
+  const originalBook = bookFor(original.purpose);
+  if (originalBook) Object.assign(row, bookFields(original.book || originalBook, data.books));
   // Migrated advances may still be unassigned. A later assignment updates their credits too.
   if (advance) row.company = original.company || '';
   return {
@@ -240,14 +259,18 @@ function prepareEntry(data, entry, today, tree) {
   };
 }
 
-function manual(data, action, body, id, today) {
+function manual(data, action, body, id, today, now = '23:59') {
+  if ('importId' in body) {
+    check(action === 'manual', '导入记录只能直接确认入账，不能使用普通手工记账预览。');
+    return postImported(data, body, id, today, now);
+  }
   const tree = new CategoryTree(data);
   const { row, revised, sides } = prepareEntry(data, body.entry, today, tree);
   const keep = new Map();
   if (row.purpose === oldFun && row.kind === '支出') {
     tree.keepBranch(row, keep);
     row.categoryId = tree.assignment(row);
-    Object.assign(row, bookFields(bookFor(row.purpose)));
+    Object.assign(row, bookFields(row.book || bookFor(row.purpose), data.books));
     [row.category, row.sub = ''] = tree.path(row.categoryId, '支出');
   }
   const match = data.ledger.find(other => {
@@ -277,13 +300,144 @@ function manual(data, action, body, id, today) {
   return { changes, result: {} };
 }
 
+const importDraftFields = ['type', 'purpose', 'book', 'categoryId', 'account', 'memo', 'party', 'project', 'company', 'originalId'];
+const importDraftTypes = ['支出', '收入', '退款', '报销回款'];
+const triageStages = ['待整理', '待补充', '待确认', '挂起待查'];
+
+function importLive(data, id) {
+  check(Number.isSafeInteger(id) && id > 0, '请选择正式导入库的待审核记录。');
+  const item = (data.imports || []).find(r => r.scope === 'live' && r.id === id);
+  check(item, '未找到该正式导入记录，请刷新后重试。');
+  return item;
+}
+
+function cleanImportDraft(value) {
+  record(value, importDraftFields);
+  const out = {};
+  if (value.type !== undefined && value.type !== '') {
+    check(importDraftTypes.includes(value.type), '请选择有效的入账类型。');
+    out.type = value.type;
+  }
+  for (const [key, limit] of [['purpose', 30], ['book', 60], ['categoryId', 1024], ['account', 150],
+    ['memo', 300], ['party', 150], ['project', 150], ['company', 80], ['originalId', 100]]) {
+    if (value[key] === undefined) continue;
+    check(typeof value[key] === 'string', '请检查整理草稿的格式。');
+    const clean = text(value[key], limit);
+    if (clean) out[key] = clean;
+  }
+  return out;
+}
+
+function importTriage(data, body, today, now) {
+  const op = body.op;
+  check(['save', 'exclude', 'duplicate', 'restore'].includes(op), '请选择整理操作。');
+  const item = importLive(data, body.id);
+  const stamp = `${today} ${now}`;
+  if (op === 'save') {
+    record(body, ['revision', 'op', 'id', 'stage', 'draft', 'note']);
+    check(item.status === '待审核', '只有待审核的导入记录可以保存整理草稿。');
+    const stage = body.stage ?? '待整理';
+    check(triageStages.includes(stage), '请选择有效的整理进度。');
+    const draft = cleanImportDraft(body.draft ?? {});
+    const note = text(body.note ?? '', 500, true);
+    const triage = { ...(item.triage || {}), stage, draft, note, updatedAt: stamp };
+    return { changes: [change('import', `live-${item.id}`, { ...item, triage })], result: { state: stage } };
+  }
+  if (op === 'exclude') {
+    record(body, ['revision', 'op', 'id', 'reason', 'note']);
+    check(item.status === '待审核', '只有待审核的导入记录可以排除。');
+    const reason = text(body.reason ?? '其他', 80);
+    check(reason, '请填写排除原因。');
+    const note = text(body.note ?? '', 500, true);
+    return {
+      changes: [change('import', `live-${item.id}`, {
+        ...item, status: '已排除', resolution: { kind: 'excluded', reason, note, at: stamp },
+      })],
+      result: { state: '已排除' },
+    };
+  }
+  if (op === 'duplicate') {
+    record(body, ['revision', 'op', 'id', 'primaryKind', 'primaryId', 'note']);
+    check(item.status === '待审核', '只有待审核的导入记录可以标为重复佐证。');
+    const primaryKind = body.primaryKind;
+    check(['import', 'ledger'].includes(primaryKind), '请选择要关联的主记录。');
+    let primary;
+    if (primaryKind === 'import') {
+      check(Number.isSafeInteger(body.primaryId) && body.primaryId !== item.id, '请选择另一条待审核记录。');
+      primary = (data.imports || []).find(r => r.scope === 'live' && r.id === body.primaryId);
+      check(primary && ['待审核', '已入账'].includes(primary.status),
+        '主记录必须是另一条待审核或已入账的正式导入记录。');
+    } else {
+      check(typeof body.primaryId === 'string' && body.primaryId, '请选择一条已入账流水。');
+      primary = (data.ledger || []).find(r => r.id === body.primaryId);
+      check(primary, '所选的已入账主记录不存在，请刷新。');
+    }
+    check(primary.amount === item.amount, '只能把金额相同的记录标为重复佐证。');
+    const note = text(body.note ?? '', 500, true);
+    const resolution = {
+      kind: 'duplicate', primary: { kind: primaryKind, id: primary.id }, note, at: stamp,
+    };
+    const duplicateOf = { kind: primaryKind, id: primary.id };
+    return {
+      changes: [change('import', `live-${item.id}`, { ...item, status: '重复佐证', duplicateOf, resolution })],
+      result: { state: '重复佐证' },
+    };
+  }
+  record(body, ['revision', 'op', 'id']);
+  check(['已排除', '重复佐证'].includes(item.status), '只有已排除或重复佐证的记录可以恢复为待审核。');
+  const { resolution, duplicateOf, posted, ...rest } = item;
+  return { changes: [change('import', `live-${item.id}`, { ...rest, status: '待审核' })], result: { state: '待审核' } };
+}
+
+function postImported(data, body, id, today, now = '23:59') {
+  record(body, ['revision', 'importId', 'entry', 'confirmDuplicate']);
+  const item = importLive(data, body.importId);
+  check(item.status === '待审核', '该记录不是待审核状态，请刷新后重试。');
+  const tree = new CategoryTree(data);
+  const { row, revised } = prepareEntry(data, body.entry, today, tree);
+  check(!transfers.includes(row.kind), '导入记录确认入账暂支持支出、收入、退款和报销回款；转账、还款请在账户转账中登记。');
+  const keep = new Map();
+  if (row.purpose === oldFun && row.kind === '支出') {
+    tree.keepBranch(row, keep);
+    row.categoryId = tree.assignment(row);
+    Object.assign(row, bookFields(row.book || bookFor(row.purpose), data.books));
+    [row.category, row.sub = ''] = tree.path(row.categoryId, '支出');
+  }
+  const match = data.ledger.find(other => {
+    if (row.amount !== other.amount || row.kind !== other.kind || !row.category) return similar(row, other);
+    return similar(row, { ...other, category: tree.rootName(other) });
+  });
+  check(!match || body.confirmDuplicate === true,
+    `可能与已入账流水 ${match?.id || ''} 重复。请核对原单；确属重复请标为重复佐证，确为另一笔请勾选确认后再入账。`);
+  check(typeof id === 'string' && /^[A-Za-z0-9_-]{1,100}$/.test(id) && !data.ledger.some(r => r.id === id),
+    '流水编号无效或已存在，请刷新。');
+  row.source = item.source;
+  row.importId = item.id;
+  row.importBatch = item.batch;
+  const changes = [change('ledger', id, { id, ...row })];
+  if (revised) changes.push(change('ledger', revised.id, revised));
+  for (const [key, value] of keep) changes.push(change('category', key, value));
+  const stamp = `${today} ${now}`;
+  changes.push(change('import', `live-${item.id}`, {
+    ...item, status: '已入账', posted: [id], triage: { ...(item.triage || {}), stage: '已入账', updatedAt: stamp },
+  }));
+  for (const other of data.imports || []) {
+    if (other.scope === 'live' && other.status === '重复佐证' && other.duplicateOf?.kind === 'import'
+        && other.duplicateOf.id === item.id) {
+      changes.push(change('import', `live-${other.id}`, { ...other, posted: [id] }));
+    }
+  }
+  return { changes, result: { ledgerId: id } };
+}
+
 function linkedNote(data, item) {
   if (item.scope !== 'test' || item.source !== '支付宝导入' || item.status !== '待审核') return;
   const n = data.review?.notes?.[item.id];
   if (n && n.stage !== '已排除' && ['batch', 'row', 'date', 'amount'].every(k => item[k] === n[k])) return n;
 }
 
-function review(data, body) {
+function review(data, body, today, now = '23:59') {
+  if (!Array.isArray(body.changes)) return importTriage(data, body, today, now);
   check(data.review && !data.review.warning, '核对单目前只读。');
   check(Array.isArray(body.changes) && body.changes.length > 0 && body.changes.length <= 1500, '请检查修改列表。');
   const tree = new CategoryTree(data);
@@ -301,13 +455,18 @@ function review(data, body) {
   const changes = body.changes.map(item => {
     record(item, ['id', 'status', 'purpose', 'category', 'categoryId', 'note', 'company', 'book']);
     const { id, status } = item;
-    const purpose = spendingPurpose(item.book, item.purpose === undefined ? '' : item.purpose);
     check(Number.isSafeInteger(id) && id > 0 && allowed.has(id), '审核编号不匹配、不可编辑或重复，请刷新。');
     const { note: before, kind } = allowed.get(id);
     if (assisted) check(kind === reference.kind && before.stage === '初判' && !before.held &&
       !before.edit && status !== '清除', '批量建议只能用于收支类型一致、尚未处理的初判账单。');
     allowed.delete(id);
     check(['已核对', '待查', '已标记', '清除'].includes(status), '请选择核对状态。');
+    const income = kind === '收入';
+    if (income) {
+      check(item.purpose === undefined || item.purpose === '', '收入不能选择支出用途。');
+      if (item.book) bookFields(item.book, data.books);
+    }
+    const purpose = income ? '' : spendingPurpose(item.book, item.purpose === undefined ? '' : item.purpose, data.books);
     check(purpose === '' || purposes.includes(purpose), '请选择有效的支出用途。');
     const edit = status === '清除' ? null : {
       status, purpose, category: text(item.category ?? '', 80, true), note: text(item.note ?? '', 500, true),
@@ -315,8 +474,11 @@ function review(data, body) {
     if (edit && item.book) edit.book = item.book;
     if (edit && item.categoryId !== undefined && item.categoryId !== '') {
       check(!edit.category, '使用分类编号时无需另填分类文字。');
-      const node = tree.get(item.categoryId, purpose ? '支出' : undefined);
-      if (assisted && ['收入', '支出'].includes(kind)) check(node.kind === kind, '收入和支出分类不能混用。');
+      const directed = ['收入', '支出'].includes(kind);
+      const node = tree.get(item.categoryId, directed ? undefined : purpose ? '支出' : undefined);
+      // A legacy override may stay visible and unchanged, but new edits must match direction.
+      if (directed && node.kind !== kind && before.edit?.categoryId !== item.categoryId)
+        check(false, '收入和支出分类不能混用。');
       edit.categoryId = item.categoryId;
     }
     if (edit && item.company !== undefined && item.company !== '') {
@@ -329,12 +491,160 @@ function review(data, body) {
       const old = { ...edit, kind: '支出' };
       tree.keepBranch(old, keep);
       edit.categoryId = tree.assignment(old);
-      Object.assign(edit, bookFields(bookFor(oldFun)));
+      Object.assign(edit, bookFields(edit.book || bookFor(oldFun), data.books));
     }
     return change('note', String(id), { ...before, edit });
   });
   for (const [key, value] of keep) changes.push(change('category', key, value));
   return { changes, result: {} };
+}
+
+const importSources = new Map([
+  ['微信导入', 'WX'], ['支付宝导入', 'ALI'],
+  ['农业银行导入', 'ABC'], ['农业银行信用卡导入', 'ABCC'],
+  ['招商银行导入', 'CMB'], ['招商银行信用卡导入', 'CMBC'],
+]);
+const importTime = /^(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d$/;
+
+// Import rows are untrusted text until they are stored as pending review records.
+// Keep punctuation that can appear in a merchant description, but reject markup,
+// control characters and unmasked references before they reach the snapshot.
+function importPlain(value, limit, label) {
+  check(typeof value === 'string' && value.length <= limit * 4, `请检查${label}的格式和长度。`);
+  const v = value.replace(/\s+/gu, ' ').trim();
+  check(v.length <= limit, `${label}过长。`);
+  check(!/[\u0000-\u0008\u000b-\u001f\u007f-\u009f<>]|(?:javascript|data)\s*:|!\[|\[\[|\]\(/iu.test(v),
+    `请使用纯文本${label}。`);
+  check(!/\d(?:[ -]?\d){10,}/.test(v.normalize('NFKC')), `${label}含完整单号或手机号，请先遮掩。`);
+  return v;
+}
+
+function importPartyKey(value) {
+  return String(value || '').normalize('NFKC').toLowerCase().replace(/[\s\p{P}\p{S}]+/gu, '');
+}
+
+function importPartySimilar(a, b) {
+  const x = importPartyKey(a), y = importPartyKey(b);
+  if (Math.min(x.length, y.length) < 2) return false;
+  return x.includes(y) || y.includes(x);
+}
+
+// Only suggestions for human review. No imported row is posted to the ledger.
+function importWarnings(data, item, scope, source) {
+  if (!['支出', '收入'].includes(item.kind) || item.amount <= 0) return [];
+  const at = Date.parse(item.date + 'T00:00:00Z');
+  const same = [], near = [];
+  for (const other of data.ledger || []) {
+    if (other.kind !== item.kind || other.amount !== item.amount) continue;
+    const gap = Math.abs(at - Date.parse(other.date + 'T00:00:00Z'));
+    if (gap === 0) same.push(other.id);
+    else if (gap === 86400000 && importPartySimilar(item.party, other.party || other.memo || '')) {
+      near.push(other.id);
+    }
+  }
+  const otherPending = [];
+  for (const other of data.imports || []) {
+    if (other.scope !== scope || other.status !== '待审核' || other.source === source) continue;
+    if (other.kind === item.kind && other.amount === item.amount && other.date === item.date) {
+      otherPending.push(other.id);
+    }
+  }
+  const list = ids => {
+    const shown = ids.slice(0, 6).join('、');
+    return ids.length > 6 ? `${shown} 等 ${ids.length} 笔` : shown;
+  };
+  const issues = [];
+  if (same.length) issues.push(`与已入账流水 ${list(same)} 同日同额，核对是否已记过。`);
+  if (near.length) issues.push(`与已入账流水 ${list(near)} 日期相差一天、金额相同且对方相似，核对是否同一笔。`);
+  if (otherPending.length) issues.push(
+    `与待审核的其他来源记录 ${list(otherPending)} 同日同额，核对是否同一笔在不同渠道重复导入。`);
+  return issues;
+}
+
+function importRows(data, body, today, now) {
+  record(body, ['revision', 'source', 'scope', 'rows']);
+  const source = body.source;
+  const prefix = importSources.get(source);
+  check(prefix, '导入来源不在当前支持的范围内。');
+  const scope = body.scope ?? 'live';
+  check(scope === 'live' || scope === 'test', '导入范围须为 live 或 test。');
+  check(Array.isArray(body.rows) && body.rows.length > 0 && body.rows.length <= 2000,
+    '请提交 1 至 2000 笔待审核账单明细。');
+
+  const existing = (data.imports || []).filter(r => r.scope === scope);
+  const byHash = new Map();
+  let maxId = 0;
+  for (const r of existing) {
+    if (Number.isSafeInteger(r.id) && r.id > maxId) maxId = r.id;
+    if (typeof r.tradeHash === 'string' && /^[0-9a-f]{64}$/.test(r.tradeHash)) byHash.set(r.tradeHash, r);
+  }
+  let seq = 0;
+  for (const b of data.batches || []) {
+    if (b.scope !== scope || b.source !== source || typeof b.id !== 'string') continue;
+    const match = new RegExp('^' + prefix + '-(\\d+)$').exec(b.id);
+    if (match) seq = Math.max(seq, Number(match[1]));
+  }
+  const batchId = `${prefix}-${String(seq + 1).padStart(4, '0')}`;
+  check(!(data.batches || []).some(b => b.scope === scope && b.id === batchId), '导入批次编号冲突，请刷新。');
+
+  const fields = ['row', 'date', 'time', 'kind', 'amount', 'party', 'product', 'state',
+    'account', 'suggestion', 'issues', 'tradeHash'];
+  const seenRows = new Set();
+  let nextId = maxId + 1, added = 0;
+  const ids = [], changes = [];
+  for (const item of body.rows) {
+    record(item, fields);
+    check(Number.isSafeInteger(item.row) && item.row > 0 && item.row <= 1000000 && !seenRows.has(item.row),
+      '导入明细的原表行号无效或重复。');
+    seenRows.add(item.row);
+    const date = day(item.date, today);
+    check(typeof item.time === 'string' && (item.time === '' || importTime.test(item.time)),
+      '请检查导入明细的交易时间。');
+    const time = item.time;
+    check(['支出', '收入', '不计收支'].includes(item.kind), '请检查导入明细的收支方向。');
+    check(Number.isSafeInteger(item.amount) && item.amount >= 0 && item.amount <= 99999999999,
+      '请检查导入明细的金额。');
+    check(typeof item.tradeHash === 'string' && /^[0-9a-f]{64}$/.test(item.tradeHash),
+      '请检查导入明细的交易指纹。');
+    check(Array.isArray(item.issues) && item.issues.length <= 30, '导入疑点最多 30 项。');
+    const party = importPlain(item.party, 150, '交易对方');
+    const product = importPlain(item.product, 300, '商品说明');
+    const state = importPlain(item.state, 80, '交易状态');
+    const account = importPlain(item.account, 150, '账户');
+    const suggestion = importPlain(item.suggestion, 500, '分类建议');
+    const issues = [];
+    for (const issue of item.issues) {
+      const value = importPlain(issue, 500, '疑点');
+      if (value) issues.push(value);
+    }
+
+    const duplicate = byHash.get(item.tradeHash);
+    if (duplicate) {
+      check(duplicate.date === date && duplicate.time === time && duplicate.kind === item.kind &&
+        duplicate.amount === item.amount,
+        `第 ${item.row} 行交易单号与已有记录相同但交易内容不符，请核对。`);
+      ids.push(duplicate.id);
+      continue;
+    }
+
+    const id = nextId++;
+    const row = {
+      id, row: item.row, date, kind: item.kind, time, batch: batchId, links: [],
+      party, scope, state, amount: item.amount, issues: [...issues, ...importWarnings(data, {
+        kind: item.kind, amount: item.amount, date, party,
+      }, scope, source)],
+      posted: [], source, status: '待审核', account, product, suggestion, tradeHash: item.tradeHash,
+    };
+    check(!(data.imports || []).some(r => r.scope === scope && r.id === id), '导入编号冲突，请刷新。');
+    byHash.set(item.tradeHash, row);
+    ids.push(id);
+    added++;
+    changes.push(change('import', `${scope}-${id}`, row));
+  }
+  const total = body.rows.length;
+  const batch = { id: batchId, date: `${today} ${now}`, added, scope, total, source, ids };
+  changes.unshift(change('batch', `${scope}-${batchId}`, batch));
+  return { changes, result: { batch: batchId, ids, added, total, duplicates: total - added } };
 }
 
 function assignCompany(data, body) {
@@ -352,8 +662,8 @@ function assignCompany(data, body) {
   return { changes, result: {} };
 }
 
-function editAccount(data, body, today) {
-  record(body, ['revision', 'name', 'alias', 'group', 'base', 'ownerType', 'owner', 'book']);
+function editAccount(data, body, today, now) {
+  record(body, ['revision', 'name', 'alias', 'group', 'base', 'ownerType', 'owner', 'book', 'partyKind', 'status']);
   const name = account(body.name);
   const alias = text(body.alias ?? '', 64);
   const group = body.group;
@@ -370,7 +680,7 @@ function editAccount(data, body, today) {
   // previously set by an owner-aware client when they update the anchor.
   const old = data.accountPrefs?.find(a => a.name === name);
   const book = 'book' in body ? body.book : old?.book || '';
-  if (book !== '') bookFields(book);
+  if (book !== '') bookFields(book, data.books);
   const ownerType = 'ownerType' in body ? body.ownerType : external ? '他人' : old?.ownerType || '';
   check(['', '本人', '他人'].includes(ownerType), '请选择账户持有人类型。');
   const owner = text('owner' in body ? body.owner : ownerType === '他人' ? external || old?.owner || '' : '', 64);
@@ -380,7 +690,15 @@ function editAccount(data, body, today) {
     check(!unknown.has(label) && !['本人', '自己', '他人', '待查', '未指定'].includes(label) &&
       !/\p{Cf}/u.test(owner) && /[\p{L}\p{N}]/u.test(label), '请填写他人的姓名或称呼。');
   } else check(!owner, '仅他人账户可填写持有人姓名。');
-  const pref = { name, alias, group, ownerType, owner, book };
+  // Two orthogonal pieces of the unified 往来 model: who/what the counterparty is,
+  // and whether this (usually legacy 往来款) account has been settled and hidden.
+  // Older clients that omit them keep their previous values; new accounts default
+  // to an unspecified party kind and an active account.
+  const partyKind = 'partyKind' in body ? body.partyKind : old?.partyKind || '';
+  check(['', '个人', '组织'].includes(partyKind), '请选择往来对象类型：个人或组织。');
+  const status = 'status' in body ? body.status : old?.status || 'active';
+  check(['active', 'settled'].includes(status), '账户状态无效。');
+  const pref = { name, alias, group, ownerType, owner, book, partyKind, status };
   if (old && (holder(old) !== holder(pref) || old.book !== book)) {
     const balances = principalBalances(data);
     const open = data.ledger.some(r => r.transferMode === '借款' &&
@@ -389,10 +707,19 @@ function editAccount(data, body, today) {
   }
   let base = null;
   if (body.base !== null) {
-    record(body.base, ['date', 'amount']);
+    record(body.base, ['date', 'time', 'amount']);
     const date = day(body.base.date, today);
-    check(Number.isSafeInteger(body.base.amount), '请填写精确到分的日终余额。');
-    base = { name, date, amount: body.base.amount };
+    const { amount } = body.base;
+    check(Number.isSafeInteger(amount), '请填写精确到分的基准余额。');
+    // An older form resubmits only the date and amount when editing an alias.
+    // Preserve an unchanged cutoff unless explicitly cleared with time: ''.
+    const previous = data.accountBases?.find(b => b.name === name);
+    const sameBase = previous?.date === date && previous.amount === amount;
+    const time = 'time' in body.base ? body.base.time : (sameBase && previous.time) || '';
+    check(typeof time === 'string' && (!time || minute.test(time)), '基准时间应为 HH:mm。');
+    check(date < today || time <= now, '基准时间不能晚于当前北京时间。');
+    base = { name, date, amount };
+    if (time) base.time = time;
   }
   return {
     changes: [change('pref', name, pref), change('base', name, base)],
@@ -418,13 +745,77 @@ function categoryEdit(data, body, id) {
   return new CategoryTree(data).edit(data, patch, id);
 }
 
-export function plan(data, action, body, id, today) {
+function tagEdit(data, body, id) {
+  const { op } = body;
+  check(['create', 'rename', 'move', 'delete'].includes(op), '请选择标签操作。');
+  const fields = ['revision', 'op'];
+  if (op === 'create') fields.push('name', 'parentId');
+  else fields.push('id');
+  if (op === 'rename') fields.push('name');
+  if (op === 'move') fields.push('parentId');
+  const patch = { ...body };
+  if (op === 'create' || op === 'rename') {
+    patch.name = text(body.name, 50);
+    check(patch.name && !/\p{Cf}/u.test(patch.name), '请填写有效的标签名称。');
+  }
+  if (op === 'create' && body.parentId === undefined) patch.parentId = '';
+  record(body, fields);
+  return new TagTree(data).edit(data, patch, id);
+}
+
+function stableJson(value){
+  if(value===null||typeof value!=='object')return JSON.stringify(value);
+  if(Array.isArray(value))return '['+value.map(stableJson).join(',')+']';
+  return '{'+Object.keys(value).sort().map(k=>JSON.stringify(k)+':'+stableJson(value[k])).join(',')+'}';
+}
+export function claimSync(data){
+  const desired=toClaimStore(buildClaims(data));
+  const changes=[];
+  const groups=[['counterparty',data.counterparties||[],desired.counterparties],
+    ['claim',data.claimRecords||[],desired.claims],['claimLink',data.claimLinks||[],desired.links]];
+  for(const [kind,current,wanted] of groups){
+    const have=new Map(current.map(x=>[x.id,x]));
+    for(const value of wanted){
+      const before=have.get(value.id);
+      if(!before||stableJson(before)!==stableJson(value))changes.push({kind,key:value.id,value});
+      have.delete(value.id);
+    }
+    for(const id of have.keys())changes.push({kind,key:id,value:null});
+  }
+  if(!changes.length)return {changes:[],noop:true,result:{synced:true,changed:0,
+    counts:{counterparties:desired.counterparties.length,claims:desired.claims.length,links:desired.links.length}}};
+  return {changes,result:{synced:true,changed:changes.length}};
+}
+function bearerOf(row){
+ if(row.kind!=='支出'||row.transferMode||row.transferId)return '';
+ if(['公司','家庭','本人'].includes(row.bearer))return row.bearer;
+ if(row.purpose===company)return '公司';
+ if(row.purpose==='家庭共同开支'||row.book==='家庭共同开支')return '家庭';
+ if(['个人日常支出',oldFun].includes(row.purpose)||row.book)return '本人';
+ return '';
+}
+// One-time deterministic backfill: only adds bearer to expense rows, leaves
+// every other field and all non-expense/transfer rows byte-for-byte unchanged.
+export function bearerBackfill(data){
+ const changes=[];
+ for(const row of data.ledger){
+  const bearer=bearerOf(row);
+  if(bearer&&row.bearer!==bearer)changes.push({kind:'ledger',key:row.id,value:{...row,bearer}});
+ }
+ if(!changes.length)return {changes:[],noop:true,result:{backfilled:0}};
+ return {changes,result:{backfilled:changes.length}};
+}
+export function plan(data, action, body, id, today, now = '23:59') {
   record(body);
   switch (action) {
     case 'preview':
-    case 'manual': return manual(data, action, body, id, today);
-    case 'review': return review(data, body);
+    case 'manual': return manual(data, action, body, id, today, now);
+    case 'review': return review(data, body, today, now);
     case 'category': return categoryEdit(data, body, id);
+    case 'tag': return tagEdit(data, body, id);
+    case 'tagging':
+      record(body, ['revision', 'ids', 'tagIds']);
+      return new TagTree(data).assign(data, body);
     case 'classify':
       record(body, ['revision', 'ids', 'categoryId']);
       return new CategoryTree(data).classify(data, body);
@@ -432,7 +823,14 @@ export function plan(data, action, body, id, today) {
       record(body, ['revision', 'ids', 'book']);
       return new CategoryTree(data).assignBook(data, body);
     case 'company': return assignCompany(data, body);
-    case 'account': return editAccount(data, body, today);
+    case 'account': return editAccount(data, body, today, now);
+    case 'import': return importRows(data, body, today, now);
+    case 'claim':
+      record(body, ['revision']);
+      return claimSync(data);
+    case 'bearer':
+      record(body, ['revision']);
+      return bearerBackfill(data);
     default: throw new Error('不支持的账本操作。');
   }
 }

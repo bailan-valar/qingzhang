@@ -1,3 +1,5 @@
+import { projectTags } from './tags.mjs';
+
 // The old two-column categories are a read-only seed. User changes live in
 // qz_records as individual nodes. A renamed node retains its original ID.
 const defaults = {
@@ -6,14 +8,28 @@ const defaults = {
 };
 export const oldFun = 'fucking money';
 export const personal = '个人支出', family = '家庭共同开支';
+const defaultBooks = [
+  { name: personal, purpose: '个人日常支出' },
+  { name: family, purpose: family },
+];
+// A purpose alone identifies a book only on older rows without an explicit name.
 export function bookFor(purpose) {
   if (purpose === '个人日常支出' || purpose === oldFun) return personal;
   if (purpose === family) return family;
   return '';
 }
-export function bookFields(book) {
-  ensure(book === personal || book === family, '请选择个人支出或家庭共同开支。');
-  return { book, purpose: book === personal ? '个人日常支出' : family };
+export function bookFields(book, books = defaultBooks) {
+  const match = typeof book === 'string' && book && books.find(b => b.name === book);
+  ensure(match && ['个人日常支出', family].includes(match.purpose), '账本不存在或无权使用，请刷新后重新选择。');
+  return { book, purpose: match.purpose };
+}
+
+// Older clients may read an owner's rows without a catalog. Never turn a
+// custom book into a built-in one simply because the two share a purpose.
+function storedBookFields(row) {
+  const fallback = bookFor(row.purpose);
+  if (!fallback) return {};
+  return { book: row.book || fallback, purpose: row.purpose === oldFun ? '个人日常支出' : row.purpose };
 }
 
 const classified = kind => kind === '收入' || kind === '支出';
@@ -225,14 +241,14 @@ export class CategoryTree {
   }
 
   assignBook(data, { ids, book }) {
-    const fields = bookFields(book);
+    const fields = bookFields(book, data.books);
     ensure(Array.isArray(ids) && ids.length && ids.length <= 1500, '请选择 1 至 1500 笔支出原单。');
     const selected = new Set(ids);
     const rows = data.ledger.filter(r => selected.has(r.id));
     ensure(rows.every(r => r.transferMode !== '收支'), '跨账本收支不能单独移动到账本。');
     ensure(selected.size === ids.length && rows.length === ids.length &&
       rows.every(r => r.kind === '支出' && bookFor(r.purpose)),
-      '只能移动个人或家庭账本的支出原单，不能重复选择。');
+      '只能移动非公司代报销的支出原单，不能重复选择。');
     const keep = new Map();
     const changes = [];
     for (const r of rows) {
@@ -261,7 +277,7 @@ export class CategoryTree {
     const keep = new Map();
     for (const r of rows) {
       this.keepBranch(r, keep);
-      const book = r.purpose === oldFun ? bookFields(personal) : {};
+      const book = r.purpose === oldFun ? storedBookFields(r) : {};
       changes.push({ kind: 'ledger', key: r.id, value: { ...r, ...book, categoryId } });
     }
     for (const [id, node] of keep) changes.push(change(id, node));
@@ -272,12 +288,12 @@ export class CategoryTree {
 // Apply live names only when serializing a read. All mutations, including
 // company and credit changes, continue to work against original stored rows.
 export function projectCategories(data) {
+  data = projectTags(data);
   const tree = new CategoryTree(data);
   const originals = new Map(data.ledger.map(r => [r.id, r]));
   const ledger = data.ledger.map(r => {
     const original = ['退款', '报销回款'].includes(r.kind) ? originals.get(r.original) : r;
-    const book = original?.kind === '支出' && bookFor(original.purpose);
-    if (book) r = { ...r, ...bookFields(book) };
+    if (original?.kind === '支出') r = { ...r, ...storedBookFields(original) };
     const categoryId = original && tree.assignment(original);
     if (!categoryId) return r;
     const categoryPath = tree.path(categoryId, original.kind);
@@ -286,8 +302,7 @@ export function projectCategories(data) {
   const notes = { ...data.review.notes };
   for (const [id, note] of Object.entries(notes)) {
     if (!note.edit) continue;
-    const book = bookFor(note.edit.purpose);
-    const edit = { ...note.edit, ...(book ? bookFields(book) : {}) };
+    const edit = { ...note.edit, ...storedBookFields(note.edit) };
     if (note.edit.purpose === oldFun) edit.categoryId = tree.funId(note.edit);
     if (edit.categoryId) {
       edit.categoryPath = tree.path(edit.categoryId);

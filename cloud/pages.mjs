@@ -4,10 +4,23 @@ import {fileURLToPath} from 'node:url';
 import {join} from 'node:path';
 
 const root=fileURLToPath(new URL('.',import.meta.url));
+// Keep the local Pages build reproducible without putting public identifiers
+// into source. An explicit shell/CI environment still takes precedence.
+try{
+  const lines=(await readFile(join(root,'.env.pages'),'utf8')).split(/\r?\n/);
+  for(const line of lines){
+    const match=/^\s*([A-Za-z_][A-Za-z0-9_]*)\s*=\s*(.*?)\s*$/.exec(line);
+    if(!match||process.env[match[1]]!==undefined)continue;
+    const value=match[2].replace(/^(['"])(.*)\1$/,'$2');
+    process.env[match[1]]=value;
+  }
+}catch(error){
+  if(error.code!=='ENOENT')throw error;
+}
 const dist=join(root,'dist');
 const staging=join(root,'.wrangler');
 const output=join(staging,'pages-release');
-const assets=["accounts.css","accounts.js","app.js","art.svg","assistant.css","assistant.js","books.css","books.js","categories.css","categories.js","category-stats.css","category-stats.js","claims.css","claims.js","data.js","logo.svg","similarity.js","style.css","transfers.css","transfers.js","index.html","cloud.css","cloud.js","confirm.html","confirm.js","plugin.html","plugin.js","plugin.css","_headers"];
+const assets=["accounts.css","accounts.js","app.js","art.svg","assistant.css","assistant.js","bill-import.js","books.css","books.js","management.css","management.js","categories.css","categories.js","category-stats.css","category-stats.js","claims.css","claims.js","dues.js","data.js","intake.css","intake.js","logo.svg","similarity.js","style.css","transfers.css","transfers.js","index.html","cloud.css","cloud.js","confirm.html","confirm.js","plugin.html","plugin.js","plugin.css","tags.css","tags.js","_headers"];
 
 async function folder(path,create=false) {
   if(create)await mkdir(path,{recursive:true});

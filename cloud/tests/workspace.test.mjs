@@ -100,6 +100,48 @@ test('preview is read only, duplicate writes require explicit confirmation',asyn
   assert.equal(calls[3].args.p_changes[0].key,saved.data.id);
 });
 
+test('account cutoffs use Beijing minutes through commit and readback',async t=>{
+  t.mock.method(Date,'now',()=>Date.parse('2024-02-28T16:01:49Z'));
+  const name='示例账户';
+  const account={revision:3,name,group:'负债'};
+  const base={date:'2024-02-29',time:'00:01',amount:-125};
+  let snapshot=alice;
+  const {send,calls}=setup({read:()=>snapshot,commit:({p_changes})=>{
+    snapshot={...alice,revision:4,records:p_changes.map(({kind,key,value})=>[kind,key,value])};
+    return {ok:true,revision:4};
+  }});
+  for(const invalid of [
+    ...['00:02','24:00','00:60','0:01','00:01:00',' 00:01',null,1,[]].map(time=>({...base,time})),
+    {...base,date:'2024-03-01'},{...base,date:'2023-02-29'},{...base,amount:1.5},
+  ]){
+    const rejected=await send('account',{...account,base:invalid});
+    assert.equal(rejected.status,400);
+    assert.equal(rejected.data.code,'validation');
+  }
+  assert.ok(calls.every(c=>c.name==='qz_workspace_read'));
+  assert.equal((await send('account',{...account,base})).status,200);
+  assert.deepEqual((await send('data')).data.accountBases,[{name,...base}]);
+});
+
+test('legacy account forms keep an unchanged timed balance, explicit blank returns to day end',async()=>{
+  const name='模拟现金', date='2020-01-02', amount=0;
+  const old={name,date,amount,time:'10:02'};
+  for(const [base,value] of [
+    [{date,amount},old],
+    [{date,amount,time:''},{name,date,amount}],
+    [{date,amount:125},{name,date,amount:125}],
+    [{date:'2020-01-01',amount},{name,date:'2020-01-01',amount}],
+    [{date,amount,time:'00:00'},{name,date,amount,time:'00:00'}],
+    [{date,amount,time:'23:59'},{name,date,amount,time:'23:59'}],
+    [null,null],
+  ]){
+    const {send,calls}=setup({read:()=>({...alice,records:[['base',name,old]]})});
+    const result=await send('account',{revision:3,name,group:'个人资产',alias:'备用',base});
+    assert.equal(result.status,200);
+    assert.deepEqual(calls[1].args.p_changes.find(c=>c.kind==='base'),{kind:'base',key:name,value});
+  }
+});
+
 test('interleaved writes use the owner and session from their own authenticated read',async()=>{
   const {send,calls}=setup({read:auth=>auth===tokenA?alice:bob});
   const results=await Promise.all([[tokenA,bob],[tokenB,alice]].map(([token,other])=>
@@ -141,7 +183,7 @@ test('another user cannot refund a missing original, a valid refund changes both
 
 test('stale input and concurrent commit both produce conflict without automatic retries',async()=>{
   const {send,calls}=setup({commit:()=>({conflict:true})});
-  for(const action of ['manual','preview','review','account','book','category','classify','company']){
+  for(const action of ['manual','preview','review','account','book','category','classify','company','tag','tagging']){
     assert.equal((await send(action,{revision:2})).status,409);
   }
   assert.ok(calls.every(c=>c.name==='qz_workspace_read'));
@@ -160,4 +202,24 @@ test('invalid snapshots, revoked sessions and ambiguous writes never report succ
     assert.equal((await send('manual',payload)).status,status);
     assert.equal(calls.length,2);
   }
+});
+
+test('owner ledger writes atomically include persisted claim, counterparty and link changes',async()=>{
+ const advance={id:'adv-auto',date:'2020-05-01',time:'09:00',kind:'支出',amount:1000,net:1000,outstanding:1000,
+   category:'差旅',purpose:'公司代报销',company:'模拟公司',memo:'模拟垫付',account:'现金',source:'手动记账'};
+ const read=()=>({...alice,records:[['ledger',advance.id,advance]]});
+ const {send,calls}=setup({read});
+ const result=await send('manual',payload);
+ assert.equal(result.status,200);
+ assert.equal(result.data.revision,4);
+ const commit=calls.find(c=>c.name==='qz_workspace_commit');
+ assert.ok(commit);
+ const kinds=commit.args.p_changes.map(c=>c.kind);
+ assert.ok(kinds.includes('claim'));
+ assert.ok(kinds.includes('claimLink'));
+ assert.ok(kinds.includes('counterparty'));
+ assert.equal(kinds.filter(k=>k==='ledger').length,1,'only the newly entered ledger row is written');
+ const claim=commit.args.p_changes.find(c=>c.kind==='claim'&&c.key==='advance:adv-auto');
+ assert.equal(claim.value.principal,1000);
+ assert.equal(claim.value.status,'open');
 });

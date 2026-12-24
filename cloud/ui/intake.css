@@ -1,0 +1,38 @@
+/* 正式导入库的待整理工作台 */
+.intake-summary{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:10px;margin:0 0 18px}
+.intake-summary>div{background:#fff;border:1px solid var(--border);border-radius:12px;padding:12px 14px;min-width:0}
+.intake-summary b{display:block;font-size:1.35rem;line-height:1.2;color:var(--ink);font-variant-numeric:tabular-nums}
+.intake-summary span{display:block;color:var(--muted);font-size:.8125rem;margin-top:3px;white-space:nowrap}
+.intake-page .filters{align-items:center}
+.intake-page .subbar{margin-top:10px}
+.intake-table th:nth-child(1){width:29%}
+.intake-table th:nth-child(2){width:18%}
+.intake-table th:nth-child(3){width:9%}
+.intake-table th:nth-child(4){width:12%}
+.intake-table th:nth-child(5){width:12%}
+.intake-table th:nth-child(6){width:20%}
+.intake-table .intake-source{display:inline-flex;margin-left:6px;vertical-align:middle}
+.intake-table td{height:66px;vertical-align:middle}
+.intake-issues{margin:12px 0;padding:11px 13px;border-radius:10px;background:#fff8e7;color:#725416}
+.intake-issues p{margin:5px 0 0;line-height:1.55;overflow-wrap:anywhere}
+.intake-resolution{margin:12px 0;padding:11px 13px;border-radius:10px;background:#f1f6f6;border:1px solid var(--border);line-height:1.6}
+.intake-resolution b{display:block;color:var(--green)}
+.intake-resolution p{margin:4px 0 0}
+.intake-fields{margin-top:14px}
+.intake-fields [hidden],.intake-fields [data-intake-types][hidden]{display:none!important}
+.intake-candidates{border:1px solid var(--border);border-radius:11px;padding:10px 13px;margin:14px 0 8px;background:#fafcfc}
+.intake-candidates legend{font-weight:600;padding:0 5px;color:var(--ink)}
+.intake-candidate{display:flex;align-items:flex-start;gap:8px;margin:7px 0;line-height:1.5;font-size:.84rem;cursor:pointer}
+.intake-candidate input{margin-top:4px}
+.intake-candidate span{overflow-wrap:anywhere}
+.intake-actions{display:flex;flex-wrap:wrap;gap:8px;margin:14px 0 2px;padding-top:13px;border-top:1px solid var(--border)}
+.intake-actions button{white-space:nowrap}
+.intake-page>.cardtitle{margin-bottom:12px}
+@media(max-width:1050px){
+ .intake-summary{grid-template-columns:repeat(4,minmax(0,1fr))}
+ .intake-table th:nth-child(6),.intake-table td:nth-child(6){display:none}
+}
+@media(max-width:680px){
+ .intake-summary{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .intake-page .filters select{max-width:100%}
+}

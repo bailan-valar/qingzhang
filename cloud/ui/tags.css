@@ -1,0 +1,70 @@
+/* Hierarchical bill tags: catalog, selector and inline chips. */
+.bill-tags{display:flex;align-items:center;gap:4px;min-width:0;max-width:100%;overflow:hidden;margin-top:4px;white-space:nowrap}
+.bill-tag{display:inline-block;flex:0 1 auto;min-width:0;max-width:92px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;padding:1px 6px;border:1px solid #d5ebe4;border-radius:5px;background:#edf8f4;color:#2e6c60;font-size:.69rem;line-height:1.5}
+.bill-tag.extra{flex:none;max-width:none;border-color:#e1eae8;background:#f3f6f6;color:#718582}
+.detail-tags{margin:14px 0 0;padding:12px 14px;border:1px solid #dceae5;border-radius:11px;background:#f8fbfa}
+.detail-tags-head{display:flex;align-items:center;justify-content:space-between;gap:10px;color:#3f5e57;font-size:.86rem}
+.detail-tags-head>span{display:inline-flex;align-items:center;gap:5px;font-weight:560}
+.detail-tags-head button{height:31px;padding:0 10px;font-size:.8rem}
+.detail-tag-list{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px;min-width:0}
+.detail-tag{display:inline-block;max-width:100%;overflow-wrap:anywhere;padding:4px 8px;border-radius:7px;background:#e8f5ef;color:#276b5e;font-size:.8rem;line-height:1.45}
+.detail-tag-list em{font-style:normal;color:var(--muted);font-size:.82rem}
+.tg-toolbar,.tg-actions,.tg-node{display:flex;align-items:center}
+.tg-toolbar{padding:18px var(--pad);gap:16px;flex-wrap:wrap}
+.tg-toolbar .search{margin-left:auto;max-width:319px}
+.tg-summary{color:#58716d;font-size:.86rem;font-weight:550}
+.tg-row{display:grid;grid-template-columns:minmax(0,1fr) 120px 142px;align-items:center;padding:0 var(--pad);min-height:47px;border-top:1px solid #eef2f1}
+.tg-row:hover{background:#f9fcfb}
+.tg-row.tg-root{min-height:58px}
+.tg-manager .tg-title{font-size:.82rem;color:#657b77;background:#f6f9f8;min-height:39px}
+.tg-title>span:last-child{text-align:right;padding-right:10px}
+.tg-count{text-align:right;font-size:.83rem;font-variant-numeric:tabular-nums;color:#96a3a0}
+.tg-count .link{font-weight:500;color:#406d65}
+.tg-actions{justify-content:flex-end;gap:12px}
+.tg-actions button{height:32px;gap:4px;border-radius:7px;font-size:.835rem;color:#5f7974}
+.tg-actions button:first-child{padding:0 8px;color:var(--green)}
+.tg-actions button:hover{color:var(--green);background:var(--light)}
+.tg-node{padding:7px 0 7px calc(var(--level) * 29px);gap:9px;justify-content:flex-start;min-width:0;width:100%;align-self:stretch;text-align:left;white-space:normal}
+.tg-ava{display:grid;place-items:center;flex:none;width:30px;height:30px;border-radius:9px;background:#e8f4ef;color:#16816c;font-style:normal}
+.tg-marker{display:grid;place-items:center;flex:0 0 17px;color:#81948f}
+.tg-marker svg{transform:rotate(-90deg);transition:transform .12s}
+.tg-node[aria-expanded=true] .tg-marker svg{transform:none}
+.tg-marker i{width:11px;height:11px;position:relative;top:-3px;border:solid #c5d8d2;border-width:0 0 1.5px 1.5px;border-bottom-left-radius:4px}
+.tg-root .tg-marker i{border:none}
+.tg-label{min-width:0}
+.tg-label b,.tg-label small{display:block;overflow:hidden;text-overflow:ellipsis;max-width:100%;font-weight:500}
+.tg-label b{font-size:.91rem}
+.tg-root .tg-label b{font-size:.95rem;font-weight:620}
+.tg-label small{color:var(--muted);margin-top:3px;font-size:.76rem}
+.tg-n{flex:none;color:#718683;background:#f2f6f5;border-radius:5px;padding:2px 6px;font-size:.75rem}
+.tg-manager .hint{padding:12px var(--pad);margin:0;border-top:1px solid var(--border);font-size:.8rem}
+.tg-assign-meta{display:flex;flex-direction:column;gap:5px;padding:13px 14px;border:1px solid #dceae5;border-radius:11px;background:#f4faf7;overflow-wrap:anywhere}
+.tg-assign-meta strong{font-weight:580;font-size:.92rem}
+.tg-assign-meta span{color:var(--muted);font-size:.82rem}
+.tg-assign-search{display:block;max-width:none;width:100%;margin:14px 0 10px}
+.tg-assign-search input{height:39px}
+.tg-assign-options{display:flex;flex-direction:column;max-height:min(45dvh,470px);overflow:auto;overscroll-behavior:contain;padding:4px;border:1px solid var(--border);border-radius:10px;background:#fcfdfd}
+.tg-assign-option{display:flex;align-items:flex-start;gap:9px;min-width:0;padding:8px 9px 8px calc(9px + var(--level) * 12px);border-radius:7px;cursor:pointer;line-height:1.45;font-size:.88rem}
+.tg-assign-option:hover{background:#f1f9f6}
+.tg-assign-option[hidden]{display:none}
+.tg-assign-option input{margin:2px 0 0;flex:none}
+.tg-assign-option>span{min-width:0;overflow-wrap:anywhere}
+.tg-assign-option b{display:block;font-weight:540}
+.tg-assign-option small{display:block;margin-top:2px;font-size:.75rem;color:var(--muted)}
+.tg-assign-options:not(:has(.tg-assign-option:not([hidden])))::after{content:"没有匹配的标签";display:block;padding:16px 12px;color:var(--muted);font-size:.84rem}
+.tg-assign-count{margin-right:auto;color:var(--muted);font-size:.83rem}
+@media(max-width:700px){
+ .tg-row{grid-template-columns:minmax(0,1fr) 57px 78px;padding-inline:12px}
+ .tg-node{padding-left:calc(var(--level) * 12px);gap:4px}
+ .tg-ava{width:25px;height:25px;margin-right:3px}
+ .tg-label b,.tg-root .tg-label b{font-size:.86rem}
+ .tg-count .link{font-size:.8rem}
+ .tg-actions{gap:3px}
+ .tg-actions button:first-child{width:32px;padding:0}
+ .tg-actions button:first-child span,.tg-n{display:none}
+ .tg-title>span:last-child{padding-right:15px}
+ .tg-toolbar{padding:12px;gap:10px;justify-content:space-between}
+ .tg-toolbar .search{order:3;flex-basis:100%;max-width:none;margin-left:0}
+ .tg-assign-option{font-size:.9rem;min-height:40px}
+ .detail-tags{padding:11px 12px}
+}

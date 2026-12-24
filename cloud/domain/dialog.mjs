@@ -59,11 +59,13 @@ export function dialogHandler({origin, serviceKey, transport = fetch}) {
       // Keep all identity state local to this invocation. No incoming headers are forwarded.
       let owner, device, mismatch = false;
       const run = handler(async (operation, params) => {
-        const write = operation === 'qz_workspace_commit';
+        const books = operation === 'qz_book_access';
+        const write = operation === 'qz_workspace_commit' || books;
         if (write) {
           if (!owner || params.p_owner !== owner || params.p_session !== device) return denied();
         } else if (operation !== 'qz_workspace_read' || owner) return denied();
-        const path = write ? '/rest/v1/rpc/qz_dialog_commit' : '/rest/v1/rpc/qz_dialog_read';
+        const path = books ? '/rest/v1/rpc/qz_book_access'
+          : write ? '/rest/v1/rpc/qz_dialog_commit' : '/rest/v1/rpc/qz_dialog_read';
         const auth = new Headers({'Content-Type':'application/json', apikey:serviceKey});
         if (!serviceKey.startsWith('sb_secret_')) auth.set('Authorization', 'Bearer ' + serviceKey);
         const response = await transport(new URL(path, origin).href, {

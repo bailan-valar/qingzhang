@@ -52,7 +52,7 @@ declare
 begin
     perform set_config('request.jwt.claim.sub',a::text,true);
     snap := public.qz_workspace_read();
-    if snap <> jsonb_build_object('owner',a,'sessionId',a,'accountEmail','a@example.invalid',
+    if snap - array['memberCode','books','sharedBooks'] <> jsonb_build_object('owner',a,'sessionId',a,'accountEmail','a@example.invalid',
                                   'revision',1,'touched',null,'records','[]'::jsonb) then
         raise exception '空账本不符';
     end if;

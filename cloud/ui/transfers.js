@@ -47,9 +47,9 @@ function loanPage(){
   </button>
   <div class="loan-numbers"><b>未还 ${yuan(left)}</b><small>本金 ${yuan(r.amount)} · 已还 ${yuan(repaid)}</small></div>
   ${left?btn('loanPay:'+r.id,'登记还款','action'):btn('bill:'+r.id,'查看详情','border')}</div>`).join('')||empty(all.length?'没有符合筛选的借款':'暂无借款。登记借款后，可在这里查看未还本金和每次还款。');
- return `${bookBar(db.ledger)}<div class="loan-summary">${sums.map(([label,n])=>`<article><span>${label}</span><strong>${yuan(n)}</strong></article>`).join('')}</div>
+ return `<div class="loan-summary">${sums.map(([label,n])=>`<article><span>${label}</span><strong>${yuan(n)}</strong></article>`).join('')}</div>
  <article class="content loan-content"><div class="filters">
- ${search('搜索持有人、账户或事项')}${pick('role','所有借还方向',['本人借出','本人借入','本人跨账本','他人往来'])}
+  ${search('搜索持有人、账户或事项')}${pick('role','所有借还方向',['本人借出','本人借入','本人跨账本','他人往来'])}${btn('dueFrom:loan','按往来单查看','link')}
  ${btn('reset','重置','link')}${btn('nav:wallet','账户管理','link','wallet')}</div>
  <div class="states">${[['','全部',scoped],['open','未结清',open],['closed','已结清',closed]].map(([v,t,a])=>tab('loanState:'+v,t+' '+a.length,(filters.state||'')===v)).join('')}</div>
  <p class="hint">按借款原单汇总所有期间，部分还款只冲减本金。${book?'同一账本内不同持有人之间的借款，分别计入应收和应还。':'双方都在筛选范围内时，本金只计一次。'}借还不计收支。</p>
@@ -133,6 +133,8 @@ function transferPreview(entry){
  return `<div class="xf-review">${side(entry['转出账户'],'−')}${side(entry['转入账户'],'+')}<p>${esc(note)}</p></div>`;
 }
 function transferDetail(r){
+ // The shared projection intentionally omits the other book, holder and account.
+ if(db.shareId)return [['转账性质',r.transferMode],['资金账户',r.account],['转账编号',r.transferId]];
  const outbound=r.transferMode!=='收支'||r.kind==='支出';
  const from=outbound?r.account:r.peerAccount,to=outbound?r.toAccount||r.peerAccount:r.account;
  return [['转账性质',r.transferMode],['转出方',sideName(r,true)+' · '+from],['转入方',sideName(r,false)+' · '+to],['转账编号',r.transferId]];

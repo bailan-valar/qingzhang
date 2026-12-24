@@ -6,6 +6,11 @@
 .accHero .noBase{font-size:1.95rem;line-height:1.24}
 .accHero .pair strong{font-size:1.09rem}
 .accDebtHint{font-size:.875rem;color:#305c50;line-height:1.5;margin:-10px 0 16px;max-width:75%}
+.accTimeNote{font-size:.875rem;line-height:1.65;color:#815112;background:#fff5e2;border-radius:9px;padding:9px 12px}
+.accSingle .accTimeNote{margin-top:12px}
+@media(max-width:390px){
+ #panel[data-purpose="account"] .fields label:has([type=date],[type=time]){grid-column:1/-1}
+}
 .accIcon{width:40px;height:40px;flex:none;display:grid;place-items:center;border-radius:13px}
 .accList .states{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:thin;gap:25px}
 .accList .states button{font-size:.915rem;padding-block:17px}

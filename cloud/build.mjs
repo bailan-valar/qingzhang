@@ -5,7 +5,7 @@ import path from 'node:path';
 const root = path.dirname(fileURLToPath(import.meta.url));
 const dist = path.join(root, 'dist');
 const ui = path.join(root, 'ui');
-const allow = new Set(["accounts.css","accounts.js","app.js","art.svg","assistant.css","assistant.js","books.css","books.js","categories.css","categories.js","category-stats.css","category-stats.js","claims.css","claims.js","data.js","logo.svg","similarity.js","style.css","transfers.css","transfers.js","index.html","cloud.css","cloud.js","confirm.html","confirm.js","plugin.html","plugin.js","plugin.css","_headers"]);
+const allow = new Set(["accounts.css","accounts.js","app.js","art.svg","assistant.css","assistant.js","bill-import.js","books.css","books.js","management.css","management.js","categories.css","categories.js","category-stats.css","category-stats.js","claims.css","claims.js","dues.js","data.js","intake.css","intake.js","logo.svg","similarity.js","style.css","transfers.css","transfers.js","index.html","cloud.css","cloud.js","confirm.html","confirm.js","plugin.html","plugin.js","plugin.css","tags.css","tags.js","_headers"]);
 await mkdir(dist, {recursive:true});
 if ((await lstat(dist)).isSymbolicLink()) throw Error('不能通过目录链接构建');
 for (const f of await readdir(dist,{withFileTypes:true})) {

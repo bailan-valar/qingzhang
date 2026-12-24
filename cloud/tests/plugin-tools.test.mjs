@@ -26,8 +26,21 @@ function fixture(){
   return {data,calls,run,entry,save,prior,review,item,pending,food,salary};
 }
 
+test('MCP supports custom owned books without disclosing membership or opening received shares',async()=>{
+  const {run,data,entry,prior}=fixture();
+  data.books=[{id:'custom',name:'周末出游',role:'owner',purpose:'家庭共同开支',members:[{alias:'private-member'}]}];
+  data.sharedBooks=[{name:'private-shared'}];
+  const list=await run('list_accounts');
+  assert.deepEqual(list.books,['周末出游']);
+  assert.doesNotMatch(JSON.stringify(list),/private-/);
+  assert.equal((await run('preview_entry',{entry:{...entry,book:'周末出游'}})).book,'周末出游');
+  data.ledger.push({...prior,book:'周末出游',purpose:'家庭共同开支'});
+  assert.equal((await run('list_entries',{book:'周末出游'})).matched,1);
+  await assert.rejects(run('list_entries',{book:'private-shared'}),/本人账本/);
+});
+
 test('MCP tools have unique names, closed schemas and least-privilege OAuth scopes',()=>{
-  assert.equal(tools.length,8);
+  assert.equal(tools.length,9);
   assert.equal(new Set(tools.map(t=>t.name)).size,tools.length);
   for(const tool of tools){
     assert.match(tool.name,/^[a-z_]+$/);
@@ -41,6 +54,25 @@ test('MCP tools have unique names, closed schemas and least-privilege OAuth scop
     assert.equal(tool.annotations.idempotentHint,!extra);
     assert.equal(tool.annotations.destructiveHint,tool.name==='save_review');
   }
+});
+
+test('MCP list_claims exposes unified claims with filters and yuan amounts',async()=>{
+ const {data,run}=fixture();
+ data.ledger.push({id:'adv1',kind:'支出',purpose:'公司代报销',amount:10000,net:10000,outstanding:6000,
+   date:'2020-02-01',account:'现金',company:'模拟公司',category:'差旅',memo:'模拟垫付'});
+ const all=await run('list_claims',{});
+ assert.equal(all.matched,1);
+ assert.equal(all.items[0].id,'advance:adv1');
+ assert.equal(all.items[0].source,'报销垫付');
+ assert.equal(all.items[0].direction,'应收');
+ assert.equal(all.items[0].party,'模拟公司');
+ assert.equal(all.items[0].principalYuan,'100.00');
+ assert.equal(all.items[0].settledYuan,'40.00');
+ assert.equal(all.items[0].outstandingYuan,'60.00');
+ assert.equal(all.items[0].status,'待结清');
+ assert.equal(all.items[0].linked,1);
+ assert.equal((await run('list_claims',{state:'已结清'})).matched,0);
+ assert.equal((await run('list_claims',{party:'无此公司'})).matched,0);
 });
 
 test('strict parameters disallow spoofed ownership, action injection and unconfirmed writes',async()=>{
@@ -247,6 +279,20 @@ test('save_review preserves earlier draft details and checks transaction directi
   assert.equal(edit.company,'模拟公司');
   assert.equal(edit.note,'补充模拟');
   assert.equal(edit.categoryId,food);
+});
+
+test('save_review assigns an income book without turning it into an expense purpose',async()=>{
+  const {run,data,pending,calls,salary,review}=fixture();
+  pending();
+  data.imports[0].kind='收入';
+  await run('save_review',{...review,book:'家庭共同开支',categoryId:salary,note:'模拟收入备注'});
+  assert.equal(calls.length,1);
+  const edit=calls[0].changes[0].value.edit;
+  assert.equal(edit.book,'家庭共同开支');
+  assert.equal(edit.purpose,'');
+  assert.equal(edit.categoryId,salary);
+  await assert.rejects(run('save_review',{...review,book:'公司代报销',categoryId:salary}),/公司代报销/);
+  assert.equal(calls.length,1);
 });
 
 test('conflict and uncertain saves neither retry nor expose transport details',async()=>{

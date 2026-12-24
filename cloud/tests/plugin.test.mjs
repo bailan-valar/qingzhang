@@ -56,7 +56,7 @@ test('MCP discovery, initialization, annotations and bearer challenge without we
   assert.equal(start.result.protocolVersion,'2025-06-18');
   assert.equal((await send('/mcp',{jsonrpc:'2.0',method:'notifications/initialized'})).status,202);
   const {result}=await (await send('/mcp',msg('tools/list'))).json();
-  assert.equal(result.tools.length,8);
+  assert.equal(result.tools.length,9);
   assert.equal(result.tools.filter(t=>!t.annotations.readOnlyHint).length,2);
   for(const t of result.tools){
     assert.equal(t.inputSchema.additionalProperties,false);

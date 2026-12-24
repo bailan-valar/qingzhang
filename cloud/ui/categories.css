@@ -41,11 +41,21 @@
 .ct-picker details[open] summary svg{transform:rotate(180deg)}
 .ct-pick-body{padding:0 10px 9px;border-top:1px solid var(--border)}
 .ct-pick-body input.ct-search{background:#f6f9f8;border-color:transparent;margin:9px 0 5px;height:37px}
-.ct-choices{max-height:min(31dvh,265px);overflow:auto;overscroll-behavior:contain}
-.ct-choices button{display:flex;justify-content:flex-start;text-align:left;width:100%;white-space:normal;overflow-wrap:anywhere;min-height:36px;padding:9px 10px;border-radius:7px;line-height:1.4}
-.ct-choices button:hover,.ct-choices button[aria-pressed=true]{background:var(--light);color:var(--green)}
-.ct-choices button[hidden],.ct-quick[hidden]{display:none}
-.ct-choices:not(:has(button:not([hidden])))::after{content:"没有匹配的分类";display:block;padding:14px 10px;font-size:.84rem;color:var(--muted)}
+.ct-choices{max-height:min(36dvh,310px);overflow:auto;overscroll-behavior:contain;padding:2px 0}
+.ct-pick-row{display:flex;align-items:stretch;padding-left:calc(var(--level) * 16px);border-radius:7px}
+.ct-pick-row[hidden],.ct-quick[hidden]{display:none}
+.ct-pick-row:hover{background:var(--light)}
+.ct-fold{flex:0 0 30px;height:36px;display:grid;place-items:center;color:#718683;border-radius:7px}
+button.ct-fold:hover{background:#d9eee6}
+.ct-fold svg{transform:rotate(-90deg);transition:transform .12s}
+.ct-fold[aria-expanded=true] svg{transform:none}
+.ct-option{flex:1;min-width:0;min-height:36px;display:flex;flex-direction:column;justify-content:center;align-items:flex-start;text-align:left;white-space:normal;overflow-wrap:anywhere;padding:8px 10px;border-radius:7px;line-height:1.4}
+.ct-option:hover,.ct-option[aria-pressed=true]{background:var(--light);color:var(--green)}
+.ct-opt-path{display:none;color:var(--muted);font-size:.76rem;margin-top:2px;line-height:1.35;font-weight:400}
+.ct-picker.is-searching .ct-opt-path{display:block}
+.ct-picker.is-searching .ct-pick-row{padding-left:0}
+.ct-picker.is-searching .ct-fold{display:none}
+.ct-choices:not(:has(.ct-pick-row:not([hidden]) .ct-option))::after{content:"没有匹配的分类";display:block;padding:14px 10px;font-size:.84rem;color:var(--muted)}
 .ct-pick-tools,.ct-quick>div{border-top:1px solid var(--border);margin-top:6px;padding-top:8px;justify-content:flex-end;gap:16px}
 .ct-pick-tools button{min-height:28px}
 .ct-quick{display:grid;gap:8px;padding:12px;margin-top:6px;background:#f6faf9;border-radius:8px;grid-template-columns:minmax(0,1fr)}
@@ -67,7 +77,7 @@
  .ct-toolbar .search{order:3;flex-basis:100%;max-width:none}
  .ct-toolbar .tabs button{padding-inline:13px}
  .ct-picker summary{font-size:.95rem}
- .ct-choices button{min-height:40px}
+ .ct-option{min-height:40px}.ct-fold{height:40px}
  .ct-bulk .tag{flex-basis:100%}
  .ct-bulk .action{margin:0}
 }

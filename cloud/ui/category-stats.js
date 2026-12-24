@@ -40,7 +40,8 @@ function statBreakdown(categories,rows,kind,id=''){
 function statTrail(path,kind){
  const last=path.at(-1);
  if(!last)return '';
- const crumbs=[{id:'',name:(kind==='支出'&&bookScope())||'全部'+kind},...path];
+ const scoped=kind==='支出'?bookScope():selectedBooks.size?(singleBook()||'已选 '+selectedBooks.size+' 本'):'';
+ const crumbs=[{id:'',name:scoped||'全部'+kind},...path];
  return `<div class="stat-trail">
   ${btn('statNode:'+last.parentId,'上一级','action')}
   <div class="stat-ancestors"><nav dir="ltr" aria-label="统计分类路径">${crumbs.map(n=>n===last?
@@ -76,19 +77,19 @@ function statComposition(summary,label){
 }
 function stats(a){
  const incoming=groupBy==='income',kind=incoming?'收入':'支出',label=incoming?'收入':'净支出';
- const scoped=!incoming||hasBookIncome();
- const rows=scoped?bookRows(a):a;
+ // Always respect the global book scope, even when the selected books have
+ // no income. Falling back to every book would show other books' money.
+ const rows=bookRows(a);
  const summary=statBreakdown(db.categories,rows,kind,filters.statNode);
  const modes=[['category','支出分类'],['income','收入分类']];
- const heading=summary.path.at(-1)?.name||(incoming?'收入构成':selectedBooks.size?bookScope()+'构成':'支出构成');
- return `<div class="bk-stats-header"><div class="switches tabs stat-modes">${modes.map(([key,name])=>tab('statMode:'+key,name,key===groupBy)).join('')}</div>
- ${scoped?bookModeButton():''}</div>
- ${scoped?bookBar(a,true,incoming):''}
+ const scopeName=singleBook()||(selectedBooks.size?'已选 '+selectedBooks.size+' 本':'');
+ const heading=summary.path.at(-1)?.name||(incoming?(scopeName?scopeName+'收入构成':'收入构成'):selectedBooks.size?bookScope()+'构成':'支出构成');
+ return `<div class="bk-stats-header"><div class="switches tabs stat-modes">${modes.map(([key,name])=>tab('statMode:'+key,name,key===groupBy)).join('')}</div></div>
  <article class="stat-panel" id="ranks">
  ${statTrail(summary.path,kind)}
  <div class="cardtitle"><h2>${esc(heading)}</h2>${summary.count?btn('statRows:'+summary.id,'查看明细','link','rows'):''}</div>
  ${statComposition(summary,label)}
- <p class="hint">${incoming?(scoped&&selectedBooks.size?'仅含所选账本的转入收入。未指定账本的收入请查看全部账本。':'全部收入含记为收支的转入款。借还、内部转账、退款和报销回款不计入收入。'):'按原消费日期扣除退款。记为收支的转出款计入支出，借还、内部转账和公司垫付单列。'}</p>
+ <p class="hint">${incoming?(selectedBooks.size?'仅含所选账本的收入。未指定账本的收入请查看全部账本。':'全部收入含记为收支的转入款。借还、内部转账、退款和报销回款不计入收入。'):'按原消费日期扣除退款。记为收支的转出款计入支出，借还、内部转账和公司垫付单列。'}</p>
  </article>${trendPanel(rows)}`;
 }
 function categoryStatsAction(k,v){

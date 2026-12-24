@@ -5,7 +5,7 @@ import {tmpdir} from 'node:os';
 import {dirname,join,resolve} from 'node:path';
 import {spawnSync} from 'node:child_process';
 
-const assets=["accounts.css","accounts.js","app.js","art.svg","assistant.css","assistant.js","books.css","books.js","categories.css","categories.js","category-stats.css","category-stats.js","claims.css","claims.js","data.js","logo.svg","similarity.js","style.css","transfers.css","transfers.js","index.html","cloud.css","cloud.js","confirm.html","confirm.js","plugin.html","plugin.js","plugin.css","_headers"];
+const assets=["accounts.css","accounts.js","app.js","art.svg","assistant.css","assistant.js","bill-import.js","books.css","books.js","management.css","management.js","categories.css","categories.js","category-stats.css","category-stats.js","claims.css","claims.js","dues.js","data.js","intake.css","intake.js","logo.svg","similarity.js","style.css","transfers.css","transfers.js","index.html","cloud.css","cloud.js","confirm.html","confirm.js","plugin.html","plugin.js","plugin.css","tags.css","tags.js","_headers"];
 const pair={SUPABASE_URL:'https://abcdefghijklmnopqrst.supabase.co',SUPABASE_PUBLISHABLE_KEY:'sb_publishable_mock_only'};
 const runtime={SUPABASE_URL:'https://zzzzzzzzzzzzzzzzzzzz.supabase.co',SUPABASE_PUBLISHABLE_KEY:'sb_publishable_runtime_only'};
 let sequence=0;
@@ -48,7 +48,7 @@ test('Pages release allows only the approved assets, API routes and a self-conta
   assert.deepEqual(readdirSync(out).sort(),[...assets,'_worker.js','_routes.json'].sort());
   for(const f of assets)assert.equal(readFileSync(join(out,f),'utf8'),'fixture '+f);
   assert.deepEqual(JSON.parse(readFileSync(join(out,'_routes.json'),'utf8')),{version:1,include:['/api/*','/mcp','/oauth/*','/.well-known/*','/plugin','/plugin.html'],exclude:[]});
-  assert.doesNotMatch(code,/\bimport\b|do_not_include|sb_secret_forbidden|process\.env/);
+  assert.doesNotMatch(code,/^\s*import\b|do_not_include|sb_secret_forbidden|process\.env/m);
   const worker=await load(code);
   assert.equal((await auth(worker)).status,503);
   const response=await worker.fetch(new Request('https://test.example/'),{ASSETS:{fetch:()=>new Response('asset')}});

@@ -119,7 +119,7 @@ begin
     exception when insufficient_privilege then null;
     end;
     snapshot := public.qz_dialog_read(repeat('1',64));
-    if snapshot is distinct from jsonb_build_object('owner',a,'sessionId',da,'accountEmail','1@example.invalid',
+    if snapshot - array['memberCode','books','sharedBooks'] is distinct from jsonb_build_object('owner',a,'sessionId',da,'accountEmail','1@example.invalid',
                   'revision',1,'touched',null,'records','[]'::jsonb) then
         raise exception '读取结果错误或包含多余字段';
     end if;

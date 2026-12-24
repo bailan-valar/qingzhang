@@ -1,0 +1,80 @@
+/* The management page separates the logged-in user's identity from each book's permissions. */
+.bm-layout{display:grid;grid-template-columns:minmax(0,1fr) minmax(282px,26%);align-items:start;gap:var(--gap)}
+.bm-main,.bm-list{min-width:0}
+.bm-main section+section{margin-top:28px}
+.bm-main h2{display:flex;gap:12px;align-items:baseline;margin:0 0 14px 2px}
+.bm-main h2 small{font-weight:500}
+.bm-cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,330px),1fr));gap:var(--gap)}
+.bm-book{display:flex;flex-direction:column;gap:18px;padding:20px}
+.bm-head,.bm-actions,.bm-foot,.bm-member,.bm-code h2,.bm-banner,.bm-target{display:flex;align-items:center;gap:12px}
+.bm-head>div:first-of-type,.bm-member>div{flex:1;min-width:0}
+.bm-head h3,.bm-member strong,.bm-banner strong,.bm-target strong{white-space:normal;overflow-wrap:anywhere;line-height:1.45}
+.bm-head small,.bm-member small{display:block;margin-top:4px;line-height:1.45}
+.bm-head .ava{width:41px;height:43px}
+.bm-actions{gap:3px;align-self:start}
+.bm-actions .icon:last-child:hover,.bm-danger:hover{color:#a5392a;background:#fff1ee}
+.bm-foot{margin-top:auto;justify-content:space-between;border-top:1px solid var(--border);padding-top:15px}
+.bm-member{padding:8px 0;gap:9px}
+.bm-member strong{font-size:.91rem;font-weight:560}
+.bm-member small{font-size:.75rem}
+.bm-member button{min-height:32px;font-size:.83rem}
+.bm-member .tag{font-size:.75rem}
+.bm-danger{color:#946058;border-radius:6px}
+.bm-shared{padding:16px 0}
+.bm-shared+.bm-shared,.bm-member+.bm-member{border-top:1px solid var(--border)}
+.bm-list:has(.bm-shared){padding-block:2px}
+.bm-code{background:#e7f5ef;border-color:#d5eae0;color:#164c41}
+.bm-code .hint{margin-top:14px;color:#426760;font-size:.85rem}
+.bm-code code{display:block;font:500 .9rem/1.65 Consolas,monospace;user-select:all;overflow-wrap:anywhere;padding:12px 14px;border-radius:10px;background:#ffffffba;margin:14px 0}
+.bm-code .border{width:100%;background:#ffffff94;border-color:#c8dfd7;color:var(--green)}
+.bm-code .border:hover{background:#fff}
+.bm-code-link{display:none}
+.bm-banner{background:#e2f4ec;color:#135749;border-radius:12px;padding:12px var(--pad);max-width:1490px;margin:0 auto var(--gap)}
+.bm-banner>span{display:flex;align-items:center;flex-wrap:wrap;gap:4px 12px;min-width:0}
+.bm-banner small{color:#397163;white-space:nowrap}
+.bm-banner .link{margin-left:auto;min-height:32px;flex:none}
+.bm-target{border-radius:10px;padding:15px 16px;background:#eff6f3;color:#195d4e;margin-bottom:22px}
+#panel[data-purpose="manage"] .hint{margin:14px 0}
+#panel[data-purpose="manage"] .confirmExtra{margin-top:18px;align-items:start}
+#panel[data-purpose="manage"] input[type="checkbox"]{flex:none}
+#panel[data-purpose="manage"] input[readonly]{background:#f7f9f8;color:#526566}
+@media(max-height:945px){
+ aside>.logo{padding-block:24px}
+ aside .nav{height:44px;margin-bottom:4px}
+ aside .navhead{margin-top:12px;padding-block:15px 11px}
+ aside .bottom{padding-top:16px}
+}
+@media(max-height:830px){
+ aside>.logo{padding-block:19px}
+ aside .nav{height:41px;margin-bottom:3px}
+ aside .bottom{padding-top:10px}
+ aside .profile{padding-top:12px}
+}
+@media(max-height:765px){
+ aside .profile{display:none}
+}
+@media(max-width:810px){
+ .bm-layout{grid-template-columns:minmax(0,1fr)}
+ .bm-code-link{display:inline-flex;margin-left:auto;min-height:32px}
+ .bm-code{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:12px;align-items:center}
+ .bm-code :is(h2,p){grid-column:1/-1}
+ .bm-code .hint,.bm-code code{margin:0}
+}
+@media(max-width:680px){
+ .bm-head,.bm-member,.bm-banner{gap:8px}
+ .bm-book{padding:16px;gap:14px}
+ .bm-actions{gap:0}
+ .bm-head .ava{width:35px;height:38px}
+ .bm-head small,.bm-banner .link,.bm-banner small{font-size:.77rem}
+ .bm-shared .border,.bm-code .border{font-size:.81rem;padding-inline:11px}
+ .bm-member .tag{padding-inline:6px}
+ .bm-main h2{margin-bottom:10px}
+ .bm-main section+section{margin-top:20px}
+ .bm-code{padding:17px}
+ .bm-banner{padding:10px 12px}
+ .bm-banner strong{font-size:.9rem}
+}
+@media(max-width:440px){
+ .bm-code{grid-template-columns:minmax(0,1fr)}
+ .bm-code code{font-size:.81rem}
+}

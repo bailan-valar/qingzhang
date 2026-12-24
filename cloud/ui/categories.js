@@ -1,15 +1,16 @@
 'use strict';
 // Index by stable ID, so identical labels in different branches remain distinct.
-let indexedBook,catIndex,catKind='支出',catOpen=null;
+let indexedBook,indexedScope,catIndex,catKind='支出',catOpen=null;
 const isClassifiable=r=>r?.kind==='收入'||r?.kind==='支出';
 const rowPath=r=>r?.categoryPath?.length?r.categoryPath:[r?.category,r?.sub].filter(Boolean);
 const pathText=r=>rowPath(r).join(' › ');
 const catLeaf=r=>rowPath(r).at(-1)||r.kind;
 function categoryIndex(){
- if(indexedBook===db)return catIndex;
+ const scopeKey=[...selectedBooks].join('\u001f');
+ if(indexedBook===db&&indexedScope===scopeKey)return catIndex;
  const nodes=new Map(),children=new Map(),ordered=[];
  for(const r of db.categories||[]){
-  nodes.set(r.id,{...r,count:0,opinions:0});
+  nodes.set(r.id,{...r,count:0,allCount:0,opinions:0});
   if(!children.has(r.parentId))children.set(r.parentId,[]);
   children.get(r.parentId).push(r.id);
  }
@@ -26,16 +27,19 @@ function categoryIndex(){
   ordered.push(n);
   for(let i=n.children.length-1;i>=0;i--)stack.push(n.children[i]);
  }
- for(const r of db.ledger)if(isClassifiable(r)&&nodes.has(r.categoryId))nodes.get(r.categoryId).count++;
+ for(const r of db.ledger)if(isClassifiable(r)&&nodes.has(r.categoryId)){
+  const n=nodes.get(r.categoryId);n.allCount++;
+  if(!selectedBooks.size||selectedBooks.has(rowBook(r)))n.count++;
+ }
  for(const n of Object.values(db.review.notes)){
   const cat=nodes.get(n.edit?.categoryId);
   if(cat)cat.opinions++;
  }
  for(let i=ordered.length-1;i>=0;i--){
   const n=ordered[i],p=nodes.get(n.parentId);n.end??=i;
-  if(p){p.end??=n.end;p.count+=n.count;p.opinions+=n.opinions}
+  if(p){p.end??=n.end;p.count+=n.count;p.allCount+=n.allCount;p.opinions+=n.opinions}
  }
- indexedBook=db;catIndex={nodes,ordered};
+ indexedBook=db;indexedScope=scopeKey;catIndex={nodes,ordered};
  if(!catOpen)catOpen=new Set(['收入','支出'].map(k=>ordered.find(n=>n.kind===k&&n.children.length)?.id).filter(Boolean));
  return catIndex;
 }
@@ -89,7 +93,7 @@ function editNode(op,id=''){
  const parent=create?id:n.parentId;
  const name=field('分类名称','<input required maxlength="50" name="name" autocomplete="off" placeholder="填写分类名称" value="'+esc(create?'':n.name)+'">',true);
  const info=create?'':detailLines([['当前路径',n.kind+' › '+n.path],['包含下级',(n.end-n.start)+' 项'],['关联原单',n.count+' 笔'],['核对意见',n.opinions+' 笔']]);
- const used=n&&(n.children.length||n.count||n.opinions);
+ const used=n&&(n.children.length||n.allCount||n.opinions);
  let fields='',actions='',message='',label='';
  if(create){fields=catParentField(catKind,parent)+name;label='新增'+catKind+'分类'}
  if(op==='rename'){
@@ -174,23 +178,49 @@ async function saveAssigned(data){
  delete filters.selection;dlg.close();draw();toast('已更新 '+ids.length+' 笔原单的分类');
 }
 
-// A flat list of full paths keeps keyboard search usable at every depth.
+// A searchable tree: browse one level at a time, or search a name/full path
+// across every level. Every node is still selectable directly.
 function categoryPicker(key,kind='',id='',oldText='',assisted=false,review=false){
  const optional=key==='categoryId'&&(!kind||assisted||review);
  let n=categoryNode(id);
  if(n&&kind&&n.kind!==kind)n=null;
  const legacy=optional&&!n&&oldText;
  const current=n?(!kind?n.kind+' · ':'')+n.path:legacy||'请选择分类';
+ const nodes=categoryIndex().ordered.filter(item=>!kind||item.kind===kind);
+ const open=new Set();
+ for(let p=n?.parentId;p;p=categoryNode(p)?.parentId)open.add(p);
+ const rows=nodes.map(item=>{
+  const folder=item.children.length>0,expanded=open.has(item.id);
+  let shown=true;
+  for(let p=item.parentId;p;p=categoryNode(p)?.parentId)if(!open.has(p)){shown=false;break}
+  const fold=folder?`<button type="button" class="ct-fold" data-ct="fold" aria-expanded="${expanded}" aria-label="展开或收起 ${esc(item.name)} 的子分类" title="展开或收起子分类">${icon('down',15)}</button>`:'<span class="ct-fold" aria-hidden="true"></span>';
+  return `<div class="ct-pick-row" data-pick-id="${esc(item.id)}" style="--level:${Math.min(5,item.depth-1)}"${shown?'':' hidden'}>${fold}<button type="button" class="ct-option" data-path-id="${esc(item.id)}" aria-pressed="${item.id===n?.id}" aria-label="${esc(item.name)}"><span>${esc(item.name)}</span><small class="ct-opt-path">${esc(item.path)}</small></button></div>`;
+ }).join('');
  return `<div class="wide ct-picker" data-kind="${esc(kind)}">
  <span>${kind||'收支'}分类${optional?'（选填）':''}</span>
  <input class="ct-value" type="hidden" name="${key}" value="${esc(n?.id||'')}">
  ${legacy?`<input type="hidden" name="category" value="${esc(oldText)}">`:''}
  <details><summary><span class="ct-value-label">${esc(current)}</span>${icon('down',16)}</summary>
  <div class="ct-pick-body"><input type="search" class="ct-search" placeholder="输入名称，查找任意层级" aria-label="搜索收支分类" autocomplete="off">
- <div class="ct-choices">${categoryChoices(kind).map(([v,t])=>`<button type="button" data-path-id="${esc(v)}" aria-pressed="${v===n?.id}">${esc(t)}</button>`).join('')}</div>
+ <div class="ct-choices">${rows}</div>
  <div class="ct-pick-tools">${optional?'<button type="button" class="link" data-path-id="">不指定分类</button>':''}
  ${assisted?'':`<button type="button" class="link" data-ct="add">${icon('add',14)}新增分类</button>`}</div>
  <div class="ct-quick" hidden></div></div></details></div>`;
+}
+function syncPicker(group){
+ const query=group.querySelector('.ct-search').value.trim().toLowerCase();
+ group.classList.toggle('is-searching',!!query);
+ const rows=[...group.querySelectorAll('.ct-pick-row')];
+ const byId=new Map(rows.map(row=>[row.dataset.pickId,row]));
+ for(const row of rows){
+  const node=categoryNode(row.dataset.pickId);
+  if(!node)continue;
+  let show=!query||node.path.toLowerCase().includes(query);
+  if(!query)for(let p=node.parentId;p&&show;p=categoryNode(p)?.parentId){
+   if(byId.get(p)?.querySelector('button.ct-fold')?.getAttribute('aria-expanded')!=='true')show=false;
+  }
+  row.hidden=!show;
+ }
 }
 function pickCategory(group,id){
  const n=categoryNode(id);
@@ -199,9 +229,13 @@ function pickCategory(group,id){
  group.querySelector('.ct-value-label').textContent=n?(group.dataset.kind?'':n.kind+' · ')+n.path:'请选择分类';
  const search=group.querySelector('.ct-search');
  search.value='';
- for(const b of group.querySelectorAll('.ct-choices button')){
-  b.hidden=false;b.setAttribute('aria-pressed',String(b.dataset.pathId===id));
+ const open=new Set();
+ for(let p=n?.parentId;p;p=categoryNode(p)?.parentId)open.add(p);
+ for(const row of group.querySelectorAll('.ct-pick-row')){
+  row.querySelector('.ct-option').setAttribute('aria-pressed',String(row.dataset.pickId===id));
+  row.querySelector('button.ct-fold')?.setAttribute('aria-expanded',String(open.has(row.dataset.pickId)));
  }
+ syncPicker(group);
  group.querySelector('.ct-quick').hidden=true;
  group.querySelector('details').open=false;dirty=true;
  if(group.closest('form')?.dataset.purpose==='assist')assistance.changed=true;
@@ -237,7 +271,12 @@ function pickerClick(event){
  const button=event.target.closest('button[data-path-id],button[data-ct]');
  if(!button||busy)return;
  const group=button.closest('.ct-picker');
- if(button.hasAttribute('data-path-id'))pickCategory(group,button.dataset.pathId);
+ if(button.dataset.ct==='fold'){
+  const expanded=button.getAttribute('aria-expanded')==='true';
+  button.setAttribute('aria-expanded',String(!expanded));
+  syncPicker(group);
+ }
+ else if(button.hasAttribute('data-path-id'))pickCategory(group,button.dataset.pathId);
  else if(button.dataset.ct==='add')quickCategory(group);
  else if(button.dataset.ct==='cancel')group.querySelector('.ct-quick').hidden=true;
  else createFromPicker(group).catch(errorMsg);
@@ -245,15 +284,14 @@ function pickerClick(event){
 function pickerInput(event){
  const t=event.target;
  if(!t.matches('.ct-search'))return;
- const query=t.value.toLowerCase().trim();
- for(const b of t.closest('.ct-picker').querySelectorAll('.ct-choices button'))b.hidden=!b.textContent.toLowerCase().includes(query);
+ syncPicker(t.closest('.ct-picker'));
 }
 function pickerKey(event){
  if(event.key!=='Enter'||event.isComposing||!event.target.closest('.ct-picker')||!event.target.matches('input'))return;
  event.preventDefault();
  const g=event.target.closest('.ct-picker');
  if(event.target.matches('.ct-search')){
-  const visible=g.querySelectorAll('.ct-choices button:not([hidden])');
+  const visible=[...g.querySelectorAll('.ct-choices .ct-option')].filter(b=>!b.closest('.ct-pick-row').hidden);
   if(visible.length===1)visible[0].click();
  }else g.querySelector('[data-ct=create]').click();
 }

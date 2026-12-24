@@ -1,0 +1,119 @@
+.pli-editor {
+  container: pli-editor / inline-size;
+  min-width: 0;
+  color: var(--text-normal);
+  --editor-edge: var(--pli-line, var(--background-modifier-border));
+  --editor-dim: var(--pli-muted, var(--text-muted));
+  --editor-ink: var(--pli-accent, var(--interactive-accent));
+}
+.pli-editor .pli-editor-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: end;
+  gap: 10px 12px;
+}
+.pli-editor .pli-editor-grid:empty { display: none; }
+.pli-editor .pli-editor-grid + .pli-editor-grid,
+.pli-editor .pli-editor-more,
+.pli-editor .pli-editor-more[open] .pli-editor-grid { margin-top: 10px; }
+.pli-editor .pli-editor-wide { grid-column: 1 / -1; }
+.pli-editor .pli-editor-line + .pli-editor-line {
+  margin-top: 14px;
+  padding-top: 12px;
+  border-top: 1px solid var(--editor-edge);
+}
+.pli-editor .pli-editor-index {
+  color: var(--editor-ink);
+  font-size: 12px;
+  font-weight: 600;
+  margin-bottom: 7px;
+}
+.pli-editor .pli-editor-field {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  min-width: 0;
+  font-size: 12px;
+  line-height: 1.4;
+  color: var(--editor-dim);
+}
+.pli-editor .pli-editor-field[hidden],
+.pli-editor .pli-editor-check[hidden] { display: none; }
+.pli-editor .pli-editor-field input[type="text"],
+.pli-editor .pli-editor-field select {
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  height: 34px;
+  padding: 0 9px;
+  border: 1px solid var(--editor-edge);
+  background-color: var(--background-primary);
+  border-radius: 7px;
+  box-shadow: none;
+  font-size: 13px;
+  color: var(--text-normal);
+}
+.pli-editor .pli-editor-field select {
+  appearance: auto;
+  background-image: none;
+  cursor: pointer;
+}
+.pli-editor .pli-editor-field input.pli-editor-amount {
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+}
+.pli-editor .pli-editor-field input[type="text"]:read-only {
+  background-color: var(--background-secondary);
+  color: var(--editor-dim);
+}
+.pli-editor .pli-editor-field :is(input[type="text"],select):focus {
+  border-color: var(--editor-ink);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--editor-ink) 13%, transparent);
+}
+.pli-editor .pli-editor-field :is(input[type="text"],select)[aria-invalid=true] {
+  border-color: var(--text-error);
+}
+.pli-editor .pli-editor-more summary {
+  font-size: 12px;
+  color: var(--editor-dim);
+  cursor: pointer;
+  width: fit-content;
+}
+.pli-editor .pli-editor-more summary:hover { color: var(--editor-ink); }
+.pli-editor .pli-editor-check {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 34px;
+  font-size: 12px;
+  cursor: pointer;
+}
+.pli-editor .pli-editor-check input[type="checkbox"] {
+  margin: 0;
+  flex: none;
+  accent-color: var(--editor-ink);
+}
+.pli-editor .pli-editor-duplicate {
+  margin-top: 9px;
+  padding: 4px 9px;
+  border-radius: 7px;
+  background: var(--background-secondary);
+  line-height: 1.5;
+}
+.pli-editor .pli-editor-sum {
+  margin-top: 12px;
+  border-radius: 7px;
+  background: var(--pli-soft, var(--background-secondary));
+  color: var(--editor-ink);
+  padding: 8px 10px;
+  font-size: 12px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.pli-editor .pli-editor-sum.pli-editor-unbalanced {
+  color: var(--text-error);
+  background: var(--background-modifier-error);
+}
+@container pli-editor (max-width: 286px) {
+  .pli-editor .pli-editor-grid { grid-template-columns: 1fr; gap: 8px; }
+}

@@ -31,4 +31,18 @@ await isolatedPG((sql,source)=>{
   sql(source('../supabase/migrations/004_plugin.sql'));
   sql(source('./plugin.sql'));
   console.log('青账插件授权、令牌轮换、访问范围与撤销测试通过');
+  sql(source('../supabase/migrations/20261223111218_book_sharing.sql'));
+  sql(source('./workspace.sql'));
+  sql(source('./dialog.sql'));
+  sql(source('./plugin.sql'));
+  console.log('账本管理升级后原有网页、设备与插件测试通过');
+  sql(source('../supabase/migrations/20261223232000_import.sql'));
+  sql(source('./import.sql'));
+  console.log('账单导入动作、待审核记录与原有版本保护测试通过');
+  sql(source('../supabase/migrations/20261223234500_active_user.sql'));
+  sql(source('./active-user.sql'));
+  console.log('网页与设备、插件、共享路径的封禁及软删校验一致');
+  sql(source('../supabase/migrations/20261224001500_bill_tags.sql'));
+  sql(source('./tags.sql'));
+  console.log('无限层级标签记录、标签分配动作与共享读取测试通过');
 },{legacy:true});

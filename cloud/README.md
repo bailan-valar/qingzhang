@@ -12,11 +12,14 @@
 
 ## 使用方式
 
-- **记账与查账**　在「记一笔」选择类型、账本或用途及实际账户。预览后确认保存，遇到重复提醒先核对已有流水。账本总览、收支明细和分类统计可以切换个人、家庭或多个账本。
-- **账户与借还**　在「账户管理」设置别名、分组、基准日终余额、持有人及所属账本。按性质转账前先设置两端归属。跨账本选「收支」会生成一对关联的支出和收入，内部转账和借还本金不计收支。「借还明细」支持关联原借款分次还款。
+- **账本管理**　每个账号保留两本默认账，可按支出用途创建自定义账本。用对方的成员码授予单本只读或记账权限，随时更改或移除。成员可看到该账本过去及今后的收入、支出、退款和账户名称。可记账成员只可使用本账本已分配的账户。导入、盘点、借还、内部转账和其他账本不共享。仅支持删除未被使用、未共享的自建账本。
+- **记账与查账**　在「记一笔」选择类型、账本或用途及实际账户。预览后确认保存，遇到重复提醒先核对已有流水。左侧菜单栏只有一个默认收起的账本下拉框，页面顶部不再重复显示，跨页面保持在总览、收支明细、分类统计、借还明细、账户列表和分类笔数中生效；切到分类明细或所选账本没有收入时不会改回全部账本。点开后可选全部账本或单本，也可点「多选」勾选多本后点「完成」；下拉框底部有「账本管理」入口，左侧主导航不再另设入口。窄屏从菜单抽屉操作，选好单本或点「完成」后菜单自动收起。公司报销、核对中心、导入记录、待整理、账本管理和整库备份按账号管理，这些页面会在正文开头说明范围；账户列表同时保留未设账本的账户。
+- **账户与借还**　在「账户管理」设置别名、分组、基准余额、持有人及所属账本。可填北京时间，选定分钟内的收付已包含，从下一分钟开始累计。不填时分按日终计算。同日有缺时流水且无法判断是否已计入时，账户显示「时间待核」。按性质转账前先设置两端归属。跨账本选「收支」会生成一对关联的支出和收入，内部转账和借还本金不计收支。「借还明细」支持关联原借款分次还款。
 - **分类与账本**　在「分类管理」维护多级分类，在明细中批量调整分类或移动个人和家庭支出。关联退款跟随原支出。
+- **账单标签**　在「标签管理」新建标签，可在任意标签下继续添加子标签，层级不限；改名、移动会同步历史流水中的完整路径，只能删除没有下级且未被使用的标签。在「收支明细」打开流水详情可为一笔账单添加多个标签；可按标签搜索、筛选，父标签包含全部下级。标签同样跟随左侧账本选择，共享账本只显示可见流水使用的标签及其上级，成员只读。
 - **退款与报销**　从原单登记商户退款和报销回款，两者合计不能超过原支出。跨月退款冲减原消费月，账户按实际到账日变动。公司垫付和回款单列，「报销管理」按公司查看待报销款，支持批量调整公司。
-- **导入与核对**　「导入记录」查看已有微信、支付宝批次和审核详情。「核对中心」处理测试导入库中已有核对单的支付宝记录。点行内「编辑」或账单本身，可直接选状态、账本和分类，填写说明。点「保存本笔」或按 Ctrl / ⌘ + Enter 只保存当前记录。「保存并继续」按原筛选顺序前往下一笔。原单和复核建议可展开查看。可用「AI 批量处理」按相似度、商户或分组筛选。浏览器本地匹配，人工确认后保存意见，不会自动入账。新账号没有导入记录，网页尚无文件上传入口。
+- **往来**　统一往来单视图汇总公司报销垫付、借还款和历史往来款余额，列出一张往来单关联的多笔交易（原始发生、回款/还款、退款冲减）。默认显示待结清，已结清折叠，可切换查看。账户可保存往来对象类型（个人/组织）和往来状态（正常/已结清隐藏）；已结清的往来款账户从账户列表默认隐藏。该视图按账号汇总，不受左侧账本选择影响。
+- **导入与核对**　「导入记录」查看微信、支付宝、农业银行及招商银行（含各自信用卡）导入批次和审核详情。页右上角「导入账单」在浏览器本地解析微信支付 .xlsx 或支付宝 .csv 文件，预览确认后保存为正式导入库的待审核批次，不直接入账；对话端 `ledger.py remote import --file` 还支持从银行邮件解压得到的农行活期交易明细、农行信用卡对账单、招行交易流水、招行信用卡对账单 PDF。「待整理」是正式导入库 `live` 的核对定稿工作台：按月份、来源、状态、账户和疑点筛选，打开记录可选入账类型，补全支出归属、用途、分类、实际账户和事项说明；可保存草稿、暂挂待查、标为不计收支/排除、选主记录后标为重复佐证，或补齐必填项后确认入账生成带原始来源的正式流水。原始导入行与正式流水双向关联，重复佐证只留证据不再计支出；确认时还会对已入账同额记录再次查重。旧「测试核对」仍处理测试导入库中已有核对单的支付宝记录，不参与正式月份统计。
 - **数据导出**　「数据管理」可导出当前版本的 JSON，含账户、分类、流水、导入记录、批次及核对意见。明细、账户、报销支持 CSV。导出文件未加密，完整恢复仍需数据库备份。
 
 保存后数据会留在云端。当前未提供任意更正或撤销流水。其他设备可手动刷新，页面回到前台时也会尝试读取新版本，编辑中的表单会保留。每次业务提交都会核对 `revision`。若出现版本冲突，请刷新并核对后重新操作。**保存结果未确认时，请先查明细，避免重复录入。**
@@ -25,12 +28,14 @@
 
 保留完整的 `cloud/` 目录。以下命令都在该目录运行，使用 Node.js 22.19 或更新版本及 npm。请先用独立测试项目验收。
 
+对话端导入银行 PDF 需要先安装项目根目录的 Python 依赖：`python -m pip install -r requirements.txt`。
+
 ```powershell
 npm.cmd ci
 npm.cmd run check
 ```
 
-[构建脚本](build.mjs)从 `ui/` 复制指定的 静态文件到 `dist/`，包括 `_headers` 和邮件回调页面。检查命令还会运行单元测试和 Wrangler 发布预检，不会发布网站。不要把整个源码目录或数据库文件上传为静态资源。
+[构建脚本](build.mjs)从 `ui/` 复制指定的静态文件到 `dist/`，包括 `_headers` 和邮件回调页面。检查命令还会运行单元测试和 Wrangler 发布预检，不会发布网站。不要把整个源码目录或数据库文件上传为静态资源。
 
 ### 1. 安装或升级数据库
 
@@ -40,7 +45,10 @@ npm.cmd run check
 | --- | --- |
 | 全新项目 | 先执行 [001_ledger.sql](supabase/migrations/001_ledger.sql)，成功后执行 [002_workspace.sql](supabase/migrations/002_workspace.sql) |
 | 已安装 001 且尚未使用的旧站 | 暂停旧站写入，先备份，只执行 [002_workspace.sql](supabase/migrations/002_workspace.sql) |
-| 已安装 002 | 更新界面或业务函数时无须重跑上述脚本 |
+| 已安装 002 | 安装 [003_dialog.sql](supabase/migrations/003_dialog.sql)，包含共享功能所需的快照和提交函数 |
+| 已安装 003 或 004 | 依次安装 [20261223111218_book_sharing.sql](supabase/migrations/20261223111218_book_sharing.sql)、[20261223232000_import.sql](supabase/migrations/20261223232000_import.sql)、[20261223234500_active_user.sql](supabase/migrations/20261223234500_active_user.sql) 和 [20261224001500_bill_tags.sql](supabase/migrations/20261224001500_bill_tags.sql)。004 是可选的插件迁移 |
+
+从上到下完成适用步骤，最后一起更新已启用的 Edge Functions 和站点。共享迁移新增私有账本与成员表、历史操作者字段和服务端接口，不回填旧流水，不创建成员授权。授权、撤销和记账在所有者工作区共用版本锁。外部成员每次按授权编号切换，撤权后原编号失效。设备或网页客户端不能直接调用 `qz_book_access`。导入迁移为工作区提交增加 `import` 动作。账号状态迁移让网页读取与提交也拒绝 `deleted_at` 非空或仍在封禁期的账号，与设备、插件和共享入口一致。标签迁移新增 `tag` 记录类型和 `tag`、`tagging` 动作；账单只保存稳定标签编号，不改动既有流水，共享读取由 Edge Function 只返回可见流水使用的标签和上级。
 
 **002 会主动阻止有风险的升级。** 如果提示 `QZ_V1_PENDING`，请停止旧版预览和写入，等未过期的预览失效后再执行 002。如果提示 `QZ_V1_NOT_EMPTY`，说明 v1 已存在流水。请保留旧库，另行安排数据迁移与核验。不要为通过检查删除流水或跳过保护条件。002 成功后会撤销旧版业务函数的执行权限，请配套更新服务端和网站。
 
@@ -50,8 +58,8 @@ npm.cmd run check
 ### 2. 部署服务端业务函数
 
 1. 在同一项目的 Edge Functions 中创建函数，名称必须是 `qz-ledger`。
-2. 在控制台编辑器用 [index.ts](domain/index.ts) 替换默认入口，在入口同级分别新建 [workspace.mjs](domain/workspace.mjs)、[logic.mjs](domain/logic.mjs)、[categories.mjs](domain/categories.mjs)。逐个复制对应文件的完整内容，保留文件名和扩展名。四个文件放在同一层，不额外套一层 `domain/`。
-3. 启用 JWT 验证（`verify_jwt = true`），部署并核对函数名。更新业务规则时，将同一版本的四个文件一起重新部署。
+2. 在控制台编辑器用 [index.ts](domain/index.ts) 替换默认入口，在入口同级分别新建 [workspace.mjs](domain/workspace.mjs)、[sharing.mjs](domain/sharing.mjs)、[logic.mjs](domain/logic.mjs)、[categories.mjs](domain/categories.mjs)、[claims.mjs](domain/claims.mjs)、[tags.mjs](domain/tags.mjs)。逐个复制对应文件的完整内容，保留文件名和扩展名，不额外套一层 `domain/`。
+3. 启用 JWT 验证（`verify_jwt = true`），部署并核对函数名。更新业务规则时，将同一版本的六个文件一起重新部署。
 
 函数先用登录用户的令牌读取当前账本和会话，再在服务端验证业务规则。写入时只提交服务端计算的变更，数据库再次核对会话和版本，整批成功后更新版本。高权限写入使用 Supabase 函数运行环境提供的服务端凭据。**不要把服务端密钥、`service_role` 或数据库密码复制到 Cloudflare、浏览器或仓库。**
 
@@ -59,8 +67,8 @@ npm.cmd run check
 
 仅需网页时跳过本节。独立客户端可通过 `qz-dialog` 使用同一个工作区、业务规则和版本锁。仓库只提供通用服务端实现和隔离测试，不包含个人客户端、设备授权或账目。
 
-1. 完成 002 后一次性执行 [003_dialog.sql](supabase/migrations/003_dialog.sql)。保留 `qz_private` 和 `qz_rpc` 的访问限制。迁移不会给任何设备自动授权。
-2. **另外创建** `qz-dialog`。把 [dialog.ts](domain/dialog.ts) 作为该函数的 `index.ts`，同级放入 `dialog.mjs`、`workspace.mjs`、`logic.mjs` 和 `categories.mjs`。仅此函数设置 `verify_jwt = false`，由函数和数据库校验设备凭据。网页的 `qz-ledger` 必须继续验证 JWT。变更共用模块后同步更新这两个函数。
+1. 确认第 1 节的 003 和共享迁移均已完成。保留 `qz_private` 和 `qz_rpc` 的访问限制。迁移不会给任何设备自动授权。
+2. **另外创建** `qz-dialog`。把 [dialog.ts](domain/dialog.ts) 作为该函数的 `index.ts`，同级放入 `dialog.mjs`、`workspace.mjs`、`sharing.mjs`、`logic.mjs`、`categories.mjs`、`claims.mjs` 和 `tags.mjs`。该函数设置 `verify_jwt = false`，由函数和数据库校验设备凭据。网页的 `qz-ledger` 必须继续验证 JWT。变更共用模块后同步更新这两个函数。
 3. 由可信客户端在本机生成 32 个随机字节，使用无填充的 base64url 编码并加 `qzd_` 前缀，妥善保护该凭据。管理员核实账号归属后，在 `qz_private.dialog_devices` 中登记唯一设备 `id`、对应 `user_id` 及完整凭据 UTF-8 字节的 SHA-256 小写十六进制 `digest`。可设置 `expires_at`。不要把原文、摘要或真实账号提交到仓库或日志。
 4. 客户端向函数地址发送无 `Origin` 的 HTTPS POST，使用 `Authorization: Bearer <设备凭据>`、`Content-Type: application/json` 和 `X-Qingzhang-Expected-Owner`（账号 UUID）。先以 `{"action":"data","payload":{}}` 读取并检查 `X-Qingzhang-Owner` 和版本。预览和写入在 `payload` 里传最新 `revision`，冲突或超时后先重读，避免重复记账。
 5. 退出网页不会注销设备。停用时管理员按设备和账号定位唯一记录，将 `revoked_at` 设为当前时间。函数会在读取和提交时分别核验授权。使用隔离数据库测试授权撤销、跨端版本冲突和数据隔离。
@@ -69,7 +77,7 @@ npm.cmd run check
 
 在 [ChatGPT 插件页](https://chatgpt.com/plugins) 添加自定义 MCP 服务器。名称可填「青账」，网址为青账站点根地址加 `/mcp`，认证方式选择 OAuth 动态注册。可用性取决于账号和工作区设置，详见 [OpenAI 的连接说明](https://developers.openai.com/plugins/deploy/connect-chatgpt)。在青账授权页确认自己的登录邮箱、阅读访问范围后再授权。「数据管理 → ChatGPT 连接」可复制地址、查看有效期和撤销授权。不要把密码、授权链接或凭据发送到聊天中。
 
-- 查账工具包括 `summarize`、`list_entries`、`list_accounts`、`list_categories` 和 `list_reviews`。每次最多返回 30 项。交易备注、商户和分类名称只作为数据处理。
+- 查账工具包括 `summarize`、`list_entries`、`list_accounts`、`list_claims`、`list_categories` 和 `list_reviews`。每次最多返回 30 项。交易备注、商户和分类名称只作为数据处理。`list_claims` 只读查询统一往来单。
 - 先用 `preview_entry` 预览查重。核对日期、金额、事项、账户与用途后，用同一份数据、版本和十分钟内有效的 `previewId` 调用 `save_entry`。疑似重复需明确确认另笔。超时或返回不确定时，请先重新查账。
 - `save_review` 只更新测试区已匹配的单笔待审支付宝核对意见，保留原始记录，不会将待审记录计入正式收支。
 - 只读查询需要 `ledger.read`。记账还需 `ledger.write`，核对写入还需 `review.write`。用户授权后，工具返回的业务信息会提供给 ChatGPT。退出网页不会断开连接。首次成功换取令牌后，连接最多有效 30 天。
@@ -77,7 +85,7 @@ npm.cmd run check
 部署此功能需要同时完成以下步骤。
 
 1. 在原有 001、002 和 003 迁移之上执行 [004_plugin.sql](supabase/migrations/004_plugin.sql)。该迁移只新增插件授权对象，不会给任何 ChatGPT 账号预先授权。请保留私有模式和表访问限制。
-2. 在 Supabase **单独创建** `qz-plugin`。以 [plugin.ts](domain/plugin.ts) 为 `index.ts`，同级包含 `plugin.mjs`、`plugin-tools.mjs`、`workspace.mjs`、`logic.mjs` 和 `categories.mjs`。该函数只对公开的注册和工具发现开放匿名访问。它自行核验 OAuth 令牌，因此仅对该入口设置 `verify_jwt = false`，网页的 `qz-ledger` 仍需验证 JWT。
+2. 在 Supabase **单独创建** `qz-plugin`。以 [plugin.ts](domain/plugin.ts) 为 `index.ts`，同级包含 `plugin.mjs`、`plugin-tools.mjs`、`workspace.mjs`、`sharing.mjs`、`logic.mjs`、`categories.mjs`、`claims.mjs` 和 `tags.mjs`。它自行核验 OAuth 令牌，设置 `verify_jwt = false`，网页的 `qz-ledger` 仍需验证 JWT。插件支持本人自建账本，不能管理成员或进入他人共享的账本。
 3. 给插件函数和 Cloudflare 站点配置同一个 `QZ_PLUGIN_ORIGIN`，例如 `https://ledger.example.com`，只写 HTTPS 主站地址，不带尾斜杠或路径。函数入口也可用实际主站地址替换 `https://example.invalid` 的占位值。Cloudflare Pages 的运行时配置优先于构建时配置。切换自定义域名时，更新两端并重新发布。原 Pages 默认域名的普通连接管理入口会跳转到主站。授权请求和令牌只在原签发域名生效，已有用户需要在 ChatGPT 用新主站的 `/mcp` 地址重新连接。
 4. 检查 `/.well-known/oauth-protected-resource/mcp` 与 `/.well-known/oauth-authorization-server` 返回的主站地址。未授权时可列出工具，业务调用应返回 401 和 `WWW-Authenticate`。OAuth 使用授权码、PKCE S256、动态注册及 ChatGPT 回调白名单。服务按授权范围核对身份与版本，令牌可轮换和撤销。
 5. 本地 `npm run test:all` 包含隔离 PostgreSQL 的插件调用测试和手机、桌面模拟授权页测试。请在独立测试账号里验证真实客户端，不在正式账本上试写。
@@ -96,7 +104,9 @@ npm.cmd run check
    npm.cmd run build:pages
    ```
 
-2. 将 `.wrangler/pages-release/` 内的 全部发布文件压缩到 ZIP 根目录。核对 `index.html`、`_headers` 等 静态文件以及 `_worker.js`、`_routes.json` 都在根目录。不要把外层目录一起压缩，也不要直接上传 `dist/`。
+   本机也可把 `SUPABASE_URL`、`SUPABASE_PUBLISHABLE_KEY` 以及可选的 `QZ_INSTANT_SIGNUP`、`QZ_PLUGIN_ORIGIN` 写入被 `.gitignore` 忽略的 `cloud/.env.pages`；`npm run build:pages` 会在进程环境未设置时自动读取。每次发布后请确认 `/api/login` 不再返回“云账本尚未配置，请联系站点管理员”。
+
+2. 将 `.wrangler/pages-release/` 内的全部发布文件压缩到 ZIP 根目录。核对 `index.html`、`_headers` 等静态文件以及 `_worker.js`、`_routes.json` 都在根目录。不要把外层目录一起压缩，也不要直接上传 `dist/`。
 3. 在 Cloudflare 的 Workers 和 Pages 中创建 Pages 项目，选择[直接上传](https://developers.cloudflare.com/pages/get-started/direct-upload/)，上传 ZIP 并发布。更新时进入同一项目，创建新的生产部署。仓库提交不会自动更新直接上传项目。
 4. `_routes.json` 让 `/api/*`、`/mcp`、`/oauth/*`、`/.well-known/*`、`/plugin` 和 `/plugin.html` 进入函数。默认认证限流为每个运行实例、每个 IP 每 60 秒最多 12 次，实例重启或切换后计数独立。Supabase Auth 另有限流。请留意 [Pages Functions 用量](https://developers.cloudflare.com/pages/functions/pricing/)。
 
